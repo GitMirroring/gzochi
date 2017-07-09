@@ -32,7 +32,7 @@ AM_V_SNARF_0 = @echo "  GUILE-SNARF  " $@;
 
 SUFFIXES = .x
 .c.x:
-	$(AM_V_SNARF)guile-snarf -o $@ $< -I$(builddir) @DEFS@ @CFLAGS@ \
+	$(AM_V_SNARF)guile-snarf -o $@ $< -I$(builddir) @CFLAGS@ \
 		@GLIB_CFLAGS@ @GUILE_CFLAGS@
 
 BUILT_SOURCES = admin.x channel.x data.x log.x session.x task.x tx.x
