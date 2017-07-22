@@ -294,6 +294,34 @@ server_accept (GIOChannel *channel, const char *desc, gpointer data)
 
 gzochid_server_protocol test_server_protocol = { server_accept };
 
+static gboolean
+exit_loop (gpointer user_data)
+{
+  metaclient_fixture *fixture = user_data;
+  g_main_loop_quit (fixture->socket_server->main_loop);
+  return FALSE;
+}
+
+static void
+set_timeout (metaclient_fixture *fixture, guint interval)
+{
+  GSource *timeout = g_timeout_source_new (interval);
+
+  g_source_set_callback (timeout, exit_loop, fixture, NULL);
+  g_source_attach (timeout, fixture->socket_server->main_context);
+}
+
+static void
+discard_login (metaclient_fixture *fixture)
+{
+  if (fixture->bytes_received->len >= 3
+      && fixture->bytes_received->data[2] == GZOCHID_META_PROTOCOL_LOGIN)
+
+      g_byte_array_remove_range
+	(fixture->bytes_received, 0,
+	 gzochi_common_io_read_short (fixture->bytes_received->data, 0) + 3);
+}
+
 static void
 metaclient_fixture_setup (metaclient_fixture *fixture, gconstpointer user_data)
 {
@@ -341,6 +369,10 @@ metaclient_fixture_setup (metaclient_fixture *fixture, gconstpointer user_data)
   
   gzochid_metaclient_start (fixture->metaclient, NULL);
 
+  set_timeout (fixture, 1000);
+  g_main_loop_run (fixture->socket_server->main_loop);
+  discard_login (fixture);
+  
   g_object_unref (configuration);
   g_key_file_unref (key_file);
 }
@@ -365,34 +397,6 @@ get_session (gzochid_application_context *context, guint64 session_oid)
     (context, &gzochid_client_session_serialization, session_oid);
 
   return gzochid_data_dereference (ref, NULL);
-}
-
-static gboolean
-exit_loop (gpointer user_data)
-{
-  metaclient_fixture *fixture = user_data;
-  g_main_loop_quit (fixture->socket_server->main_loop);
-  return FALSE;
-}
-
-static void
-set_timeout (metaclient_fixture *fixture, guint interval)
-{
-  GSource *timeout = g_timeout_source_new (interval);
-
-  g_source_set_callback (timeout, exit_loop, fixture, NULL);
-  g_source_attach (timeout, fixture->socket_server->main_context);
-}
-
-static void
-discard_login (metaclient_fixture *fixture)
-{
-  if (fixture->bytes_received->len >= 3
-      && fixture->bytes_received->data[2] == GZOCHID_META_PROTOCOL_LOGIN)
-
-      g_byte_array_remove_range
-	(fixture->bytes_received, 0,
-	 gzochi_common_io_read_short (fixture->bytes_received->data, 0) + 3);
 }
 
 static void
@@ -425,7 +429,6 @@ test_metaclient_forward_disconnect (metaclient_fixture *fixture,
   set_timeout (fixture, 1000);
   g_main_loop_run (fixture->socket_server->main_loop);
 
-  discard_login (fixture);
   g_assert_cmpint (fixture->bytes_received->len, ==, 16);  
   g_assert
     (memcmp (fixture->bytes_received->data,
@@ -470,7 +473,6 @@ test_metaclient_forward_message (metaclient_fixture *fixture,
   set_timeout (fixture, 1000);
   g_main_loop_run (fixture->socket_server->main_loop);
 
-  discard_login (fixture);
   g_assert_cmpint (fixture->bytes_received->len, ==, 22);  
   g_assert (memcmp (fixture->bytes_received->data,
 		    "\x00\x13\x64test\x00\x00\x00\x00\x00\x00\x00\x00\x02"
