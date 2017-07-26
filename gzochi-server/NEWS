@@ -4,6 +4,15 @@ See the end of copying conditions.
 
 Send comments, questions, and bug reports to gzochi-devel@nongnu.org
 
+Changes in 0.11.1 (since 0.11):
+
+* Bug fixes
+
+** Guile version detection should fall back from 2.2 to 2.0
+** Bad cast from 32-bit to 64-bit int type in `GzochidDataEvent' constructor
+** `test-session' and `test-storage-dataclient' fail non-deterministically
+
+
 Changes in 0.11 (since 0.10.1):
 
 * Changes to the distribution
