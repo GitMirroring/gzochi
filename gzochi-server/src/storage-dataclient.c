@@ -2803,7 +2803,7 @@ cleanup_transaction (gzochid_storage_transaction *tx)
     (txn->range_locks, NULL, NULL, range_lock_unref_search_func, env);
   gzochid_itree_free (txn->range_locks);
   
-  g_array_free (txn->changeset, TRUE);
+  g_array_unref (txn->changeset);
   
   g_list_free_full (txn->deleted_keys, (GDestroyNotify) callback_data_free);
 
@@ -2844,6 +2844,48 @@ cleanup_transaction (gzochid_storage_transaction *tx)
   free (tx);
 }
 
+/* A `GCompareFunc' implementation for use sorting a changeset array. */
+
+gint
+change_compare (gconstpointer a, gconstpointer b)
+{
+  const gzochid_data_change *change_a = a;
+  const gzochid_data_change *change_b = b;
+
+  int c = strcmp (change_a->store, change_b->store);
+
+  return c == 0 ? g_bytes_compare (change_a->key, change_b->key) : c;
+}
+
+/* Modifies the specified changeset array in place, "compressing" it by removing
+   all but the latest modification to each key. */
+
+static void
+compact_changeset (GArray *changeset)
+{
+  int i = 1;
+
+  /* First, sort the array by qualified key; `g_array_sort' is stable, so 
+     changes to the same key will remain in relative order. */
+  
+  g_array_sort (changeset, change_compare);
+
+  while (i < changeset->len)
+    {
+      gzochid_data_change *prev = &g_array_index
+	(changeset, gzochid_data_change, i - 1);
+      gzochid_data_change *current = &g_array_index
+	(changeset, gzochid_data_change, i);
+
+      /* Remove the previous change if it has the same key as the current 
+	 change. */
+      
+      if (change_compare (prev, current) == 0)
+	g_array_remove_index (changeset, i - 1);
+      else i++;
+    }  
+}
+
 /*
   Make "permanent" all of the modifications performed in the specified 
   transaction, across the client side of all stores in the environment to which
@@ -2867,8 +2909,18 @@ transaction_commit (gzochid_storage_transaction *tx)
   env->delegate_iface->transaction_commit (txn->delegate_tx);
 
   if (txn->changeset->len > 0)
-    gzochid_dataclient_submit_changeset
-      (env->client, env->app_name, txn->changeset);
+    {
+      int original_len = txn->changeset->len;
+      
+      compact_changeset (txn->changeset);
+
+      if (txn->changeset->len < original_len)
+	g_debug ("Changeset compaction for %s eliminated %d change(s)",
+		 env->app_name, original_len - txn->changeset->len);
+      
+      gzochid_dataclient_submit_changeset
+	(env->client, env->app_name, txn->changeset);
+    }
 
   /* For each key deleted in this transacton, remove it from the cache. */
 
