@@ -1,5 +1,5 @@
 ;; gzochi/data.scm: Public exports for gzochi data API
-;; Copyright (C) 2016 Julian Graham
+;; Copyright (C) 2018 Julian Graham
 ;;
 ;; gzochi is free software: you can redistribute it and/or modify it
 ;; under the terms of the GNU General Public License as published by
@@ -957,7 +957,7 @@
     (protocol (lambda (p)
 		(lambda (hash-callback equiv-callback)
 		  (let ((root (make-managed-hashtable-node 0)))
-		    (managed-hashtable-node-ensure-depth! root 6)
+		    (managed-hashtable-node-ensure-depth! root 5)
 		    (p hash-callback equiv-callback root)))))
     (sealed #t))
 
@@ -1302,7 +1302,7 @@
   
     (let ((root (gzochi:managed-hashtable-root ht)))
       (clear-internal root)
-      (managed-hashtable-node-ensure-depth! root 6)))
+      (managed-hashtable-node-ensure-depth! root 5)))
 
   (define (gzochi:managed-hashtable-ref ht key default)
     (let ((entry (managed-hashtable-get-entry ht key)))
