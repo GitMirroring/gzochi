@@ -1,5 +1,5 @@
 ;; gzochi/private/reflect.scm: Exports for common binding reflection procedures
-;; Copyright (C) 2016 Julian Graham
+;; Copyright (C) 2017 Julian Graham
 ;;
 ;; gzochi is free software: you can redistribute it and/or modify it
 ;; under the terms of the GNU General Public License as published by
@@ -17,14 +17,49 @@
 #!r6rs
 
 (library (gzochi private reflect)
-  (export gzochi:resolve-procedure)
+  (export gzochi:check-syntax-module gzochi:resolve-procedure)
   (import (guile)
 	  (ice-9 format)
 	  (ice-9 threads)
 	  (rnrs base)
 	  (rnrs conditions)
-	  (rnrs exceptions))
+	  (rnrs exceptions)
+	  (only (srfi :1) find))
 
+  ;; This function exists to work around non-deterministic behavior in the
+  ;; behavior of `syntax-module' in the Guile 2.x series, specifically that
+  ;; the value returned by that function will be different at different compiler
+  ;; lifecycle stages and for local symbols versus symbols exported from modules
+  ;; imported by the current "compilation unit." This function attempts to
+  ;; identify and correct cases in which `syntax-module' may be reporting the
+  ;; wrong module for an exported symbol.
+  
+  (define (gzochi:check-syntax-module proc syntax-module-name)
+    (let ((stx-module (resolve-module syntax-module-name)))
+
+      ;; Is the module returned by `syntax-module' the current module? If so,
+      ;; it's possible that module dependencies are still be resolved and that
+      ;; `syntax-module' is confused; make sure that the symbol is exported from
+      ;; the current module's public interface.
+      
+      (if (if (eq? stx-module (current-module))
+	      (module-variable (module-public-interface stx-module) proc)
+	      (module-variable stx-module proc))
+
+	  ;; We found the symbol where `syntax-module' said it would be.
+	  
+	  syntax-module-name
+
+	  ;; Search the interfaces imported by the module reported by
+	  ;; `syntax-module' - it might have accidentally attributed an
+	  ;; imported symbol to the local module.
+	  
+	  (or (and=> (find (lambda (iface) (module-variable iface proc))
+			   (module-uses stx-module))
+		     module-name)
+	      (assertion-violation
+	       #f "Unable to resolve module for procedure." proc)))))
+  
   (define module-resolution-mutex (make-mutex))
 
   (define (gzochi:resolve-procedure procedure module-name)

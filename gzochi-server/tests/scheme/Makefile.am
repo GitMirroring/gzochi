@@ -2,7 +2,7 @@
 #
 # Makefile.am: Automake input file.
 #
-# Copyright (C) 2015 Julian Graham
+# Copyright (C) 2017 Julian Graham
 #
 # This is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -18,7 +18,8 @@
 # along with this package.  If not, see <http://www.gnu.org/licenses/>.
 #
 
-test_programs = gzochi/test-data.scm \
+test_programs = gzochi/test-app.scm \
+	gzochi/test-data.scm \
 	gzochi/test-tx.scm \
 	gzochi/private/test-app.scm \
 	gzochi/private/test-data.scm
@@ -30,9 +31,11 @@ AM_SCM_LOG_FLAGS = -L $(srcdir) -L $(top_srcdir)/src/scheme
 check_SCRIPTS = $(test_programs)
 TESTS = $(test_programs)
 
-EXTRA_DIST = $(TESTS) gzochi/mock-data.scm gzochi/srfi-64-support.scm
+EXTRA_DIST = $(TESTS) gzochi/mock-data.scm gzochi/srfi-64-support.scm \
+	gzochi/test-module.scm
 
-CLEANFILES = gzochi:managed-sequence.log gzochi:transaction-participant.log \
+CLEANFILES = g:@.log gzochi:managed-sequence.log \
+	gzochi:transaction-participant.log \
 	gzochi:deserialize-managed-record.log gzochi:abort-transaction.log \
 	gzochi:make-managed-record-type-descriptor.log \
 	gzochi:execute-ready.log gzochi:join-transaction.log \
