@@ -17,7 +17,7 @@
 #!r6rs
 
 (library (gzochi private test-app)
-  (export)
+  (export false-handler ready-handler unspecified-handler)
   (import (only (guile) *unspecified*)
 	  (gzochi app) 
 	  (gzochi private app)
