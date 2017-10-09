@@ -1,5 +1,5 @@
 ;; gzochi/io.scm: Public exports for common I/O and serialization procedures
-;; Copyright (C) 2012 Julian Graham
+;; Copyright (C) 2017 Julian Graham
 ;;
 ;; gzochi is free software: you can redistribute it and/or modify it
 ;; under the terms of the GNU General Public License as published by
@@ -41,15 +41,87 @@
 	  gzochi:serialization?
 	  gzochi:make-serialization
 	  gzochi:serialization-serializer
-	  gzochi:serialization-deserializer)
+	  gzochi:serialization-deserializer
 
-  (import (rnrs))
+	  gzochi:serialization-reference
+	  gzochi:serialization-reference?
+	  gzochi:make-serialization-reference
+	  gzochi:serialization-reference-serializer-procedure
+	  gzochi:serialization-reference-serializer-module-name
+	  gzochi:serialization-reference-deserializer-procedure
+	  gzochi:serialization-reference-deserializer-module-name
+	  g:<->)
+
+  (import (gzochi private reflect)
+	  (rnrs)
+	  (system syntax))
 
   (define-record-type (gzochi:serialization 
 		       gzochi:make-serialization
 		       gzochi:serialization?)
     (fields serializer deserializer))
 
+  ;; A serialization reference is a sub-type of `gzochi:serialization' that
+  ;; includes a module-qualified, serializable reference to the serializer and
+  ;; deserializer procedures. 
+  
+  (define-record-type (gzochi:serialization-reference
+		       gzochi:make-serialization-reference
+		       gzochi:serialization-reference?)
+
+    (parent gzochi:serialization)
+    (fields serializer-procedure serializer-module-name
+	    deserializer-procedure deserializer-module-name)
+
+    (protocol (lambda (n)
+		(lambda (serializer-procedure
+			 serializer-module-name
+			 deserializer-procedure
+			 deserializer-module-name)
+
+		  ;; Resolve the serializer and deserializer to construct the
+		  ;; parent type.
+		  
+		  (let* ((serializer (gzochi:resolve-procedure
+				      serializer-procedure
+				      serializer-module-name))
+			 (deserializer (gzochi:resolve-procedure
+					deserializer-procedure
+					serializer-module-name))
+			 (p (n serializer deserializer)))
+		    
+		    (p serializer-procedure serializer-module-name
+		       deserializer-procedure deserializer-module-name))))))
+
+  ;; Convenience macro for creating new `gzochi:serialization-reference'
+  ;; records, with optional "module guessing."
+  
+  (define-syntax g:<->
+    (lambda (stx)
+      (syntax-case stx ()
+        ((_ (serializer-module-name ...) serializer-procedure
+	    (deserializer-module-name ...) deserializer-procedure)
+         #'(gzochi:make-serialization-reference
+	    (quote serializer-procedure) (quote (serializer-module-name ...))
+	    (quote deserializer-procedure)
+	    (quote (deserializer-module-name ...))))
+        ((_ serializer-procedure deserializer-procedure)
+	 (let ((serializer-module
+		(datum->syntax
+		 stx (gzochi:check-syntax-module
+		      (syntax->datum #'serializer-procedure)
+		      (syntax-module #'serializer-procedure))))
+	       (deserializer-module
+		(datum->syntax
+		 stx (gzochi:check-syntax-module
+		      (syntax->datum #'deserializer-procedure)
+		      (syntax-module #'deserializer-procedure)))))
+         #`(gzochi:make-serialization-reference
+	    (quote serializer-procedure)
+	    (quote #,serializer-module)
+	    (quote deserializer-procedure)
+	    (quote #,deserializer-module)))))))
+  
   (define (read-varint port)
     (define (read-varint-inner port tally septets)
       (let* ((b (get-u8 port))

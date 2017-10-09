@@ -15,7 +15,7 @@
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 (library (gzochi test-module)
-  (export test-callback)
+  (export test-callback test-serialization)
   (import (gzochi app)
 	  (gzochi io)
 	  (rnrs base))
@@ -25,4 +25,6 @@
   ;; that functions can be resolved across module boundaries.
   
   (define test-callback (g:@ gzochi:write-integer))
+
+  (define test-serialization (g:<-> gzochi:write-integer gzochi:read-integer))
 )

@@ -59,8 +59,12 @@
 		     module-name)
 	      (assertion-violation
 	       #f "Unable to resolve module for procedure." proc)))))
+
+  ;; Guards against concurrency-related non-determinism inherent in Guile's
+  ;; module loader. Needs to be recursive since procedure references can be
+  ;; resolved during module loading / expansion.
   
-  (define module-resolution-mutex (make-mutex))
+  (define module-resolution-mutex (make-recursive-mutex))
 
   (define (gzochi:resolve-procedure procedure module-name)
     (with-mutex module-resolution-mutex

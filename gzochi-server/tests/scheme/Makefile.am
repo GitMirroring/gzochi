@@ -20,6 +20,7 @@
 
 test_programs = gzochi/test-app.scm \
 	gzochi/test-data.scm \
+	gzochi/test-io.scm \
 	gzochi/test-tx.scm \
 	gzochi/private/test-app.scm \
 	gzochi/private/test-data.scm
@@ -40,4 +41,4 @@ CLEANFILES = g:@.log gzochi:managed-sequence.log \
 	gzochi:make-managed-record-type-descriptor.log \
 	gzochi:execute-ready.log gzochi:join-transaction.log \
 	gzochi:serialize-managed-record.log gzochi:execute-logged-in.log \
-	gzochi:define-managed-record-type.log
+	gzochi:define-managed-record-type.log g:<->.log

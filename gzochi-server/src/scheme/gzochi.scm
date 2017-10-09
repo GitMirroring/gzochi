@@ -93,6 +93,11 @@
 	  gzochi:make-uniform-list-serialization gzochi:serialization 
 	  gzochi:serialization? gzochi:make-serialization
 	  gzochi:serialization-deserializer gzochi:serialization-serializer
+	  gzochi:serialization-reference gzochi:serialization-reference?
+	  gzochi:serialization-reference-serializer-module-name
+	  gzochi:serialization-reference-serializer-procedure
+	  gzochi:serialization-reference-deserializer-module-name
+	  gzochi:serialization-reference-deserializer-procedure g:<->
 
           ;; (gzochi log)
 
