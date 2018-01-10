@@ -1,5 +1,5 @@
 ;; gzochi/test-data.scm: Scheme unit tests for gzochi data API
-;; Copyright (C) 2014 Julian Graham
+;; Copyright (C) 2018 Julian Graham
 ;;
 ;; gzochi is free software: you can redistribute it and/or modify it
 ;; under the terms of the GNU General Public License as published by
@@ -30,11 +30,8 @@
 (gzochi:define-managed-record-type test-record
   (fields (mutable foo (serialization gzochi:string-serialization))))
 
-(define write-int (gzochi:make-callback 'gzochi:write-integer '(gzochi io)))
-(define read-int (gzochi:make-callback 'gzochi:read-integer '(gzochi io)))
-
-(define write-str (gzochi:make-callback 'gzochi:write-string '(gzochi io)))
-(define read-str (gzochi:make-callback 'gzochi:read-string '(gzochi io)))
+(define int-serialization (g:<-> gzochi:write-integer gzochi:read-integer))
+(define str-serialization (g:<-> gzochi:write-string gzochi:read-string))
 
 (define default-max-bucket-size 10)
 
@@ -44,36 +41,28 @@
 
 (test-group "->list"
   (let ((seq (gzochi:make-managed-sequence)))
-    (gzochi:managed-sequence-add!
-     seq 1 #:serializer write-int #:deserializer read-int)
-    (gzochi:managed-sequence-add!
-     seq 2 #:serializer write-int #:deserializer read-int)
-    (gzochi:managed-sequence-add!
-     seq 3 #:serializer write-int #:deserializer read-int)
+    (gzochi:managed-sequence-add! seq 1 #:serialization int-serialization)
+    (gzochi:managed-sequence-add! seq 2 #:serialization int-serialization)
+    (gzochi:managed-sequence-add! seq 3 #:serialization int-serialization)
     (test-equal '(1 2 3) (gzochi:managed-sequence->list seq))))
 
 (test-group "add!"
   (let ((seq (gzochi:make-managed-sequence)))
-    (gzochi:managed-sequence-add! 
-     seq "foo" #:serializer write-str #:deserializer read-str)
+    (gzochi:managed-sequence-add! seq "foo" #:serialization str-serialization)
     (test-eqv 1 (gzochi:managed-sequence-size seq))
     (test-equal "foo" (gzochi:managed-sequence-ref seq 0))))
 
 (test-group "contains?"
   (let ((seq (gzochi:make-managed-sequence)))
-    (gzochi:managed-sequence-add! 
-     seq 123 #:serializer write-int #:deserializer read-int)
+    (gzochi:managed-sequence-add! seq 123 #:serialization int-serialization)
     (test-eqv #t (gzochi:managed-sequence-contains? seq 123 eqv?))
     (test-eqv #f (gzochi:managed-sequence-contains? seq 456 eqv?))))
 
 (test-group "insert-at!"
   (let ((seq (gzochi:make-managed-sequence)))
-    (gzochi:managed-sequence-insert! 
-     seq 0 3 #:serializer write-int #:deserializer read-int)
-    (gzochi:managed-sequence-insert! 
-     seq 0 2 #:serializer write-int #:deserializer read-int)
-    (gzochi:managed-sequence-insert! 
-     seq 0 1 #:serializer write-int #:deserializer read-int)
+    (gzochi:managed-sequence-insert! seq 0 3 #:serialization int-serialization)
+    (gzochi:managed-sequence-insert! seq 0 2 #:serialization int-serialization)
+    (gzochi:managed-sequence-insert! seq 0 1 #:serialization int-serialization)
     (test-eqv 3 (gzochi:managed-sequence-size seq))
     (test-eqv 1 (gzochi:managed-sequence-ref seq 0))
     (test-eqv 2 (gzochi:managed-sequence-ref seq 1))
@@ -89,23 +78,17 @@
 
 (test-group "fold-left"
   (let ((seq (gzochi:make-managed-sequence)))
-    (gzochi:managed-sequence-add!
-     seq "a" #:serializer write-str #:deserializer read-str)
-    (gzochi:managed-sequence-add!
-     seq "b" #:serializer write-str #:deserializer read-str)
-    (gzochi:managed-sequence-add!
-     seq "c" #:serializer write-str #:deserializer read-str)
-    (test-equal 
+    (gzochi:managed-sequence-add! seq "a" #:serialization str-serialization)
+    (gzochi:managed-sequence-add! seq "b" #:serialization str-serialization)
+    (gzochi:managed-sequence-add! seq "c" #:serialization str-serialization)
+    (test-equal
      "cba" (gzochi:managed-sequence-fold-left seq string-append ""))))
 
 (test-group "fold-right"
   (let ((seq (gzochi:make-managed-sequence)))
-    (gzochi:managed-sequence-add!
-     seq "a" #:serializer write-str #:deserializer read-str)
-    (gzochi:managed-sequence-add!
-     seq "b" #:serializer write-str #:deserializer read-str)
-    (gzochi:managed-sequence-add!
-     seq "c" #:serializer write-str #:deserializer read-str)
+    (gzochi:managed-sequence-add! seq "a" #:serialization str-serialization)
+    (gzochi:managed-sequence-add! seq "b" #:serialization str-serialization)
+    (gzochi:managed-sequence-add! seq "c" #:serialization str-serialization)
     (test-equal 
      "abc" (gzochi:managed-sequence-fold-right seq string-append ""))))
 
@@ -115,7 +98,7 @@
       (if (<= i default-max-bucket-size)
 	  (begin
 	    (gzochi:managed-sequence-add!
-	     seq i #:serializer write-int #:deserializer read-int)
+	     seq i #:serialization int-serialization)
 	    (loop (+ i 1)))))
     (test-eqv (+ default-max-bucket-size 1) 
 	      (gzochi:managed-sequence-size seq))))
@@ -126,7 +109,7 @@
       (if (<= i default-max-bucket-size)
 	  (begin
 	    (gzochi:managed-sequence-add!
-	     seq i #:serializer write-int #:deserializer read-int)
+	     seq i #:serialization int-serialization)
 	    (loop (+ i 1)))))
     (let loop ((i 0))
       (if (<= i (/ default-max-bucket-size 2))
@@ -138,12 +121,9 @@
 
 (test-group "insert!"
   (let ((seq (gzochi:make-managed-sequence)))
-    (gzochi:managed-sequence-add!
-     seq 1 #:serializer write-int #:deserializer read-int)
-    (gzochi:managed-sequence-add!
-     seq 3 #:serializer write-int #:deserializer read-int)
-    (gzochi:managed-sequence-insert!
-     seq 1 2 #:serializer write-int #:deserializer read-int)
+    (gzochi:managed-sequence-add! seq 1 #:serialization int-serialization)
+    (gzochi:managed-sequence-add! seq 3 #:serialization int-serialization)
+    (gzochi:managed-sequence-insert! seq 1 2 #:serialization int-serialization)
     (test-equal '(1 2 3) (gzochi:managed-sequence->list seq))))
 
 (test-end "gzochi:managed-sequence")

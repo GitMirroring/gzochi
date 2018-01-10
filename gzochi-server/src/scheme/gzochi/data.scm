@@ -133,71 +133,102 @@
   (define (gzochi:list->managed-list l)
     (and (not (null? l))
 	 (gzochi:cons (car l) (gzochi:list->managed-list (cdr l)))))
+
+  ;; Convenience serialization instance for a list of symbols (i.e., a module
+  ;; name)
+  
+  (define module-name-serialization
+    (gzochi:make-uniform-list-serialization gzochi:symbol-serialization))
+
+  ;; Serializes a pair whose `car' is a gzochi:serialization-reference to the
+  ;; specified port, then uses the serializer to serialize the `cdr' of that
+  ;; pair.
   
   (define (serialize-serialization-with-value port pair)
-    (let* ((serializer-callback (car pair))
-	   (deserializer-callback (cadr pair))
-	   (serializer-callback-procedure
-	    (gzochi:resolve-procedure 
-	     (gzochi:callback-procedure serializer-callback) 
-	     (gzochi:callback-module serializer-callback))))
-      (gzochi:serialize-managed-record port serializer-callback)
-      (gzochi:serialize-managed-record port deserializer-callback)
-      (serializer-callback-procedure port (caddr pair))))
+    (define (write-module-procedure module procedure)
+      ((gzochi:serialization-serializer module-name-serialization) port module)
+      (gzochi:write-symbol port procedure))
 
+    (let* ((serialization (car pair))
+	   (serializer (gzochi:serialization-serializer serialization)))
+      (write-module-procedure
+       (gzochi:serialization-reference-serializer-module-name serialization)
+       (gzochi:serialization-reference-serializer-procedure serialization))
+      (write-module-procedure
+       (gzochi:serialization-reference-deserializer-module-name serialization)
+       (gzochi:serialization-reference-deserializer-procedure serialization))
+      (serializer port (cdr pair))))
+
+  ;; Deserializes a gzochi:serialization-reference from the specified port, then
+  ;; uses the deserializer to deserialize a value from the port. Returns a pair
+  ;; of the serialization reference and the value.
+  
   (define (deserialize-serialization-with-value port)
-    (let* ((serializer-callback (gzochi:deserialize-managed-record port))
-	   (deserializer-callback (gzochi:deserialize-managed-record port))
-	   (deserializer-callback-procedure
-	    (gzochi:resolve-procedure
-	     (gzochi:callback-procedure deserializer-callback) 
-	     (gzochi:callback-module deserializer-callback))))
-      (list serializer-callback 
-	    deserializer-callback 
-	    (deserializer-callback-procedure port))))
+    (define (read-module)
+      ((gzochi:serialization-deserializer module-name-serialization) port))
 
+    (let* ((serializer-module-name (read-module))
+	   (serializer-procedure (gzochi:read-symbol port))
+	   (deserializer-module-name (read-module))
+	   (deserializer-procedure (gzochi:read-symbol port))
+	   (serialization (gzochi:make-serialization-reference
+			   serializer-module-name serializer-procedure
+			   deserializer-module-name deserializer-procedure))
+	   (deserializer (gzochi:serialization-deserializer serialization)))
+      (cons serialization (deserializer port))))
+
+  ;; A serialization instance for serialization-with-value pairs.
+  
   (define serialization-with-value-serialization
     (gzochi:make-serialization 
      serialize-serialization-with-value deserialize-serialization-with-value))
 
+  ;; A managed record type that wraps an arbitrary (unmanaged) value along with
+  ;; a gzochi:serialization-reference.
+  
   (gzochi:define-managed-record-type 
    (gzochi:managed-serializable 
     gzochi:make-managed-serializable 
     gzochi:managed-serializable?)
-   (fields (mutable callback-with-value 
+   (fields (mutable serialization-with-value 
 		    (serialization serialization-with-value-serialization)))
    (protocol (lambda (p)
-	       (lambda (value serializer-callback deserializer-callback)
-		 (or (gzochi:callback? serializer-callback)
+	       (lambda (value serialization)
+		 (or (gzochi:serialization-reference? serialization)
 		     (assertion-violation
 		      'gzochi:make-managed-serializable
-		      "Expected callback record." serializer-callback))
-		 (or (gzochi:callback? deserializer-callback)
-		     (assertion-violation
-		      'gzochi:make-managed-serializable
-		      "Expected callback record." deserializer-callback))
+		      "Expected serialization reference." serialization))
+		 (p (cons serialization value))))))
 
-		 (p (list serializer-callback deserializer-callback value))))))
- 
-  (define (gzochi:managed-serializable-serializer obj)
-    (car (gzochi:managed-serializable-callback-with-value obj)))
+  ;; Accessor for the serialization component of a gzochi:managed-serializable
+  ;; object.
   
-  (define (gzochi:managed-serializable-deserializer obj)
-    (cadr (gzochi:managed-serializable-callback-with-value obj)))
+  (define (gzochi:managed-serializable-serialization obj)
+    (car (gzochi:managed-serializable-serialization-with-value obj)))
+
+  ;; Accessor for the value component of a gzochi:managed-serializable object.
 
   (define (gzochi:managed-serializable-value obj)
-    (caddr (gzochi:managed-serializable-callback-with-value obj)))
+    (cdr (gzochi:managed-serializable-serialization-with-value obj)))
+
+  ;; Mutator for the value component of a gzochi:managed-serializable object.
   
   (define (gzochi:managed-serializable-value-set! obj val)
-    (let ((l (gzochi:managed-serializable-callback-with-value obj)))
-      (gzochi:managed-serializable-callback-with-value-set!
-       obj (list (car l) (cadr l) val))
+    (let ((l (gzochi:managed-serializable-serialization-with-value obj)))
+      (gzochi:managed-serializable-serialization-with-value-set!
+       obj (cons (car l) val))
       (if #f #f)))
 
+  ;; Serializer for the inner vector of gzochi:managed-vector. Writes the length
+  ;; of the vector followed by its (sparse) series of managed references.
+  
   (define (serialize-managed-vector port vec)
     (gzochi:write-integer port (vector-length vec))
     (vector-for-each
      (lambda (ref) (gzochi:serialize-managed-reference port ref)) vec))
+
+  ;; Deserializer for the inner vector of gzochi:managed-vector. Reads the
+  ;; length of the vector followed by a sparse series of managed references.
   
   (define (deserialize-managed-vector port)
     (let* ((n (gzochi:read-integer port)))
@@ -207,157 +238,210 @@
 	    (loop (- i 1) 
 		  (cons (gzochi:deserialize-managed-reference port) refs))))))
 
-  (gzochi:define-managed-record-type managed-vector-entry
-   (fields (mutable value-internal)
-	   (mutable wrapped-value?
-		    managed-vector-entry-wrapped-value?
-		    managed-vector-entry-wrapped-value-set!
-		    (serialization gzochi:boolean-serialization)))
-
-   (protocol 
-    (lambda (p)
-      (lambda (value value-serializer value-deserializer)
-	(or (gzochi:managed-record? value)
-	    (and (gzochi:callback? value-serializer)
-		 (gzochi:callback? value-deserializer))
-	    (assertion-violation
-	     'make-managed-vector-entry
-	     "Serialization must be specified for unmanaged values."))
-
-	(let* ((wrapped-value (not (gzochi:managed-record? value)))
-	       (value (if wrapped-value
-			  (gzochi:make-managed-serializable
-			   value value-serializer value-deserializer)
-			  value)))
-
-	  (p value wrapped-value)))))
-
-   (sealed #f))
-
-  (define (managed-vector-entry-value entry)
-    (let ((value (managed-vector-entry-value-internal entry)))
-      (if (managed-vector-entry-wrapped-value? entry)
-	  (gzochi:managed-serializable-value value)
-	  value)))
-
-  (define (managed-vector-entry-value-set! 
-	   entry value value-serializer value-deserializer)
-    (if (managed-vector-entry-wrapped-value? entry)
-	(gzochi:remove-object! (managed-vector-entry-value-internal entry)))
-    (if (gzochi:managed-record? value)
-	(begin
-	  (managed-vector-entry-value-internal-set! entry value)
-	  (managed-vector-entry-wrapped-value-set! entry #f))
-	(begin
-	  (or (and (gzochi:callback? value-serializer)
-		   (gzochi:callback? value-deserializer))
-	      (assertion-violation
-	       'managed-vector-entry-value-set!
-	       "Serialization must be specified for unmanaged values."))
-	  (managed-vector-entry-value-internal-set!
-	   entry (gzochi:make-managed-serializable 
-		  value value-serializer value-deserializer))
-	  (managed-vector-entry-wrapped-value-set! entry #t))))
-     
   (gzochi:define-managed-record-type
    (managed-vector gzochi:make-managed-vector gzochi:managed-vector?)
 
-   (fields (immutable vector
+   (fields ;; A bit field indicating which values in the vector have been
+           ;; implicitly converted to gzochi:managed-serializables and should
+           ;; thus be unwrapped on access.
+
+           (mutable wrap-bit-set
+		    gzochi:managed-vector-wrap-bit-set
+		    gzochi:set-managed-vector-wrap-bit-set!
+		    (serialization gzochi:integer-serialization))
+
+	   ;; The inner vector for managed reference storage.
+	   
+           (immutable vector
 		      gzochi:managed-vector-vector
 		      (serialization (gzochi:make-serialization 
 				      serialize-managed-vector
 				      deserialize-managed-vector))))
 
-   (protocol (lambda (p) (lambda (l) (p (make-vector l #f)))))
+   (protocol (lambda (p) (lambda (l) (p 0 (make-vector l #f)))))
    (sealed #t))
 
   (define (gzochi:managed-vector-length vec)
     (vector-length (gzochi:managed-vector-vector vec)))
 
+  ;; Conditionally wrap the specified object as a gzochi:managed-serializable,
+  ;; or just return it if it's already a managed record.
+  
+  (define (maybe-wrap obj serialization)
+    (if (gzochi:managed-record? obj)
+	obj
+	(if (gzochi:serialization-reference? serialization)
+	    (gzochi:make-managed-serializable obj serialization)
+	    (raise (assertion-violation
+		    'gzochi:make-managed-serializable
+		    "Serialization must be specified for unmanaged values.")))))
+
+  ;; Retrieves the i'th value from the specified managed vector. If the value
+  ;; was originally unmanaged, "unwrap" it before returning it.
+  
   (define (gzochi:managed-vector-ref vec i)
     (let ((obj (vector-ref (gzochi:managed-vector-vector vec) i)))
-      (and obj (managed-vector-entry-value (gzochi:dereference obj)))))
+      (and obj
+	   (let ((obj (gzochi:dereference obj)))
+	     (if (bitwise-bit-set? (gzochi:managed-vector-wrap-bit-set vec) i)
+		 (gzochi:managed-serializable-value obj)
+		 obj)))))
 
+  ;; Returns a list of the objects in the specified managed vector.
+  
   (define (gzochi:managed-vector->list vec)
-    (map (lambda (obj) 
-	   (and obj (managed-vector-entry-value (gzochi:dereference obj))))
-	 (vector->list (gzochi:managed-vector-vector vec))))
+    (let ((wrap-bit-set ((gzochi:managed-vector-wrap-bit-set vec))))
+      (let loop ((i 0)
+		 (wrapped-lst (vector->list (gzochi:managed-vector-vector vec)))
+		 (unwrapped-lst '()))
+	(if (null? wrapped-lst)
+	    (reverse unwrapped-lst)
+	    (let ((obj (gzochi:dereference (car wrapped-lst))))
+	      (loop (+ i 1)
+		    (cdr wrapped-lst)
+		    (cons (if (bitwise-bit-set? wrap-bit-set i)
+			      (gzochi:managed-serializable-value obj)
+			      obj)
+			  unwrapped-lst)))))))
 
-  (define* (gzochi:managed-vector-set! vec i obj #:key serializer deserializer)
+  ;; Inserts the specified object into the specified managed vector at the
+  ;; specified index. Unmanaged objects will be automatically wrapped as a
+  ;; gzochi:managed-serializable object.
+  
+  (define* (gzochi:managed-vector-set! vec i obj #:key serialization)
     (let* ((unmanaged-vec (gzochi:managed-vector-vector vec))
 	   (ref (vector-ref unmanaged-vec i))
-	   (entry (and ref (gzochi:dereference ref))))
+	   (entry (and ref (gzochi:dereference ref)))
+	   (wrap-bit-set (gzochi:managed-vector-wrap-bit-set vec)))
 
-      (if entry
+      (if (and entry (bitwise-bit-set? wrap-bit-set i))
+	  (gzochi:remove-object! entry))
+      
+      (if obj
+	  (let* ((wrapped-obj (maybe-wrap obj serialization)))
+	    (vector-set! unmanaged-vec i (gzochi:create-reference wrapped-obj))
+	    (gzochi:set-managed-vector-wrap-bit-set!
+	     vec (bitwise-copy-bit wrap-bit-set i
+				   (if (eq? wrapped-obj obj) 0 1))))
 	  (begin
-	    (managed-vector-entry-value-set! entry obj serializer deserializer)
-	    (if (not obj) (gzochi:remove-object! entry)))
-
-	  (if obj
-	      (vector-set! 
-	       unmanaged-vec i 
-	       (gzochi:create-reference 
-		(make-managed-vector-entry obj serializer deserializer))))))
-
+	    (vector-set! unmanaged-vec i #f)
+	    (gzochi:set-managed-vector-wrap-bit-set!
+	     vec (bitwise-copy-bit wrap-bit-set i 0)))))
+  
     (gzochi:mark-for-write! vec))
 
-  (define* (gzochi:managed-vector #:key serializer deserializer #:rest l)
+  ;; Alternate constructor for gzochi:managed-vector. Allows managed vectors to
+  ;; be constructed from a literal sequence of values. Unmanaged values in this
+  ;; sequence will be wrapped as managed serializable objects using the
+  ;; specified serialization.
+  
+  (define* (gzochi:managed-vector #:key serialization #:rest l)
     (define constructor
       (gzochi:managed-record-constructor
        (gzochi:make-managed-record-constructor-descriptor
-	managed-vector #f (lambda (p) (lambda (vec) (p vec))))))
+	managed-vector #f (lambda (p)
+			    (lambda (wrap-bit-set vec)
+			      (p wrap-bit-set vec))))))
 
-    (constructor 
-     (list->vector 
-      (map (lambda (obj) 
-	     (gzochi:create-reference 
-	      (make-managed-vector-entry obj serializer deserializer)))
-	   (let loop 
-	       ((l l) (filtered-l '()) (last-was-keyword? #f))
-	     (if (null? l)
-		 (reverse filtered-l)
-		 (let ((cl (car l)))
-		   (cond ((keyword? cl) (loop (cdr l) filtered-l #t))
-			 (last-was-keyword? (loop (cdr l) filtered-l #f))
-			 (else (loop (cdr l) (cons cl filtered-l) #f))))))))))
+    (let loop ((lst l)
+	       (wrapped-objs '())
+	       (wrap-bit-set 0))
 
+      (if (null? lst)
+	  (constructor wrap-bit-set (list->vector (reverse wrapped-objs)))
+	  (let* ((obj (car lst))
+		 (wrapped-obj (maybe-wrap obj serialization)))
+	    (loop (cdr lst)
+		  (cons (gzochi:create-reference wrapped-obj) wrapped-objs)
+		  (bitwise-ior (bitwise-arithmetic-shift wrap-bit-set 1)
+			       (if (eq? obj wrapped-obj) 0 1)))))))
+
+  ;; Destructively shifts the contents of the specified managed vector right by
+  ;; the specified count (which must be 1) starting at the specified index. This
+  ;; procedure effectively makes a space for a new entry at the specified index
+  ;; within the vector.
+  
   (define (managed-vector-shift-right! mvec i count)
     (or (eqv? count 1) 
 	(assertion-violation
 	 'managed-vector-shift-right! "Cannot shift by more than 1 position"))
+    
+    (let* ((vec (gzochi:managed-vector-vector mvec))
+	   (wrap-bit-set (gzochi:managed-vector-wrap-bit-set mvec))
+	   (len (vector-length vec)))
 
-    (let ((vec (gzochi:managed-vector-vector mvec)))
-      (let loop ((i i) (j (- (vector-length vec) 1)))      
+      ;; Shift the "upper" region of the wrap bit set left by one, then copy the
+      ;; original "lower" region back into place. It's a left shift because the
+      ;; bit field counts indexes left starting at the right.
+      
+      (gzochi:set-managed-vector-wrap-bit-set!
+       mvec (bitwise-ior (bitwise-arithmetic-shift
+			  (bitwise-bit-field wrap-bit-set i len) (+ i 1))
+			 (bitwise-bit-field wrap-bit-set 0 i)))
+      
+      (let loop ((j (- len 1)))
 	(if (eqv? i j)
-	    (begin
-	      (vector-set! vec i #f)
-	      (gzochi:mark-for-write! mvec))
+	    (vector-set! vec i #f)
 	    (let ((jj (- j 1)))
 	      (vector-set! vec j (vector-ref vec jj))
-	      (loop i jj))))))
+	      (loop jj))))
 
+      (gzochi:mark-for-write! mvec)))
+
+  ;; Destructively shifts the contents of the specified managed vector left by
+  ;; the specified count (which must be 1) starting at the specified index. This
+  ;; procedure effectively makes a space for a new entry at the specified index
+  ;; within the vector.
+  
   (define (managed-vector-shift-left! mvec i count)
     (or (eqv? count 1)
 	(assertion-violation
 	 'managed-vector-shift-left! "Cannot shift by more than 1 position"))
 
-    (let ((vec (gzochi:managed-vector-vector mvec)))
-      (let loop ((i i) (j (- (vector-length vec) 1)))
+    (let* ((vec (gzochi:managed-vector-vector mvec))
+	   (wrap-bit-set (gzochi:managed-vector-wrap-bit-set mvec))
+	   (len (vector-length vec))
+	   (j (- len 1)))
+
+      ;; Shift the "lower" region of the wrap bit set right by one, then copy
+      ;; the original "upper" region back into place. It's a right shift because
+      ;; the bit field counts indexes left starting at the right.
+      
+      (gzochi:set-managed-vector-wrap-bit-set!
+       mvec (bitwise-ior (bitwise-arithmetic-shift-right
+			  (bitwise-bit-field wrap-bit-set 0 i) 1)
+			 (bitwise-arithmetic-shift
+			  (bitwise-bit-field wrap-bit-set i len) i)))
+      
+      (let loop ((i i))
 	(if (eqv? i j)
-	    (begin
-	      (vector-set! vec i #f)
-	      (gzochi:mark-for-write! mvec))
+	    (vector-set! vec i #f)
 	    (let ((ii (+ i 1)))
 	      (vector-set! vec i (vector-ref vec ii))
-	      (loop ii j))))))
+	      (loop ii))))
 
+      (gzochi:mark-for-write! mvec)))
+
+  ;; Destructively moves the range of contents from the specified source managed
+  ;; vector to the specified destination vector, replacing the source values
+  ;; with `#f'.
+  
   (define (managed-vector-transfer! dst dst-from src src-from src-to)
-    (define (vector-transfer! dst-vec dst-idx src-vec src-idx)
+    (define (vector-transfer! dst-vec dst-idx src-vec src-idx)      
       (vector-set! dst-vec dst-idx (vector-ref src-vec src-idx))
       (vector-set! src-vec src-idx #f))
     
     (let ((dst-vec (gzochi:managed-vector-vector dst))
-	  (src-vec (gzochi:managed-vector-vector src)))
+	  (dst-wrap-bit-set (gzochi:managed-vector-wrap-bit-set dst))
+	  (src-vec (gzochi:managed-vector-vector src))
+	  (src-wrap-bit-set (gzochi:managed-vector-wrap-bit-set src)))
+
+      (gzochi:set-managed-vector-wrap-bit-set!
+       dst (bitwise-copy-bit-field
+	    dst-wrap-bit-set src-from src-to src-wrap-bit-set))
+      (gzochi:set-managed-vector-wrap-bit-set!
+       src (bitwise-copy-bit-field src-wrap-bit-set src-from src-to 0))
+      
       (let loop ((src-from src-from)
 		 (dst-from dst-from))
 	(if (< src-from src-to)
@@ -378,8 +462,11 @@
 		     max-size 
 		     0)))))
 
-  (define (managed-sequence-subsequence-insert! 
-	   subseq i obj serializer deserializer) 
+  ;; Inserts the specified value at the specified index in the specified
+  ;; managed subsequence. The specified serialization is used to wrap the value
+  ;; as a managed serializable if necessary.
+  
+  (define (managed-sequence-subsequence-insert! subseq i obj serialization) 
     (let ((content (managed-sequence-subsequence-contents subseq))
 	  (size (managed-sequence-subsequence-size subseq)))
 
@@ -388,8 +475,7 @@
 	   'managed-sequence-subsequence-insert! "Index out of bounds." i))
 
       (managed-vector-shift-right! content i 1)
-      (gzochi:managed-vector-set! 
-       content i obj #:serializer serializer #:deserializer deserializer)
+      (gzochi:managed-vector-set! content i obj #:serialization serialization)
       (managed-sequence-subsequence-size-set! subseq (+ size 1))))
 
   (define (managed-sequence-subsequence-delete-at! subseq i)
@@ -425,13 +511,15 @@
 		  (let ((p (n parent #f #f 0)))
 		    (p (make-managed-sequence-subsequence max-size)))))))
 
-  (define (managed-sequence-list-node-insert! 
-	   node i obj serializer deserializer)
-
+  ;; Inserts the specified value at the specified index in the subsequence
+  ;; attached to the specified managed sequence list node, splitting the node
+  ;; afterward if necessary. The specified serialization is used to wrap the
+  ;; value as a managed serializable if necessary.
+  
+  (define (managed-sequence-list-node-insert! node i obj serialization)
     (let ((subseq (managed-sequence-list-node-subsequence node))
 	  (count (managed-sequence-node-size node)))      
-      (managed-sequence-subsequence-insert! 
-       subseq i obj serializer deserializer)
+      (managed-sequence-subsequence-insert! subseq i obj serialization)
       (managed-sequence-node-size-set! node (+ count 1))
       (if (>= count (managed-sequence-subsequence-max-size subseq))
 	  (managed-sequence-list-node-split! node)
@@ -495,14 +583,21 @@
 
       (managed-sequence-tree-node-increment! 
        (managed-sequence-node-parent node) #t)))
-  
-  (define (managed-sequence-list-node-append! node obj serializer deserializer)
-    (managed-sequence-list-node-insert! 
-     node (managed-sequence-node-size node) obj serializer deserializer))
 
-  (define (managed-sequence-list-node-prepend! 
-	   node obj serializer deserializer)
-    (managed-sequence-list-node-insert! node 0 obj serializer deserializer))
+  ;; Appends the specified value to the end of the specified managed sequence
+  ;; list node. The specified serialization is used to wrap the value as a
+  ;; managed serializable if necessary.
+  
+  (define (managed-sequence-list-node-append! node obj serialization)
+    (managed-sequence-list-node-insert!
+     node (managed-sequence-node-size node) obj serialization))
+
+  ;; Prepends the specified value to the beginning of the specified managed
+  ;; sequence list node. The specified serialization is used to wrap the value
+  ;; as a managed serializable if necessary.
+
+  (define (managed-sequence-list-node-prepend! node obj serialization)
+    (managed-sequence-list-node-insert! node 0 obj serialization))
 
   (gzochi:define-managed-record-type managed-sequence-tree-node 
     (fields owner 
@@ -690,8 +785,12 @@
      (else (assertion-violation
 	    'search-managed-sequence "Expected list or tree node." node))))
 
-  (define* (gzochi:managed-sequence-insert! 
-	    seq i obj #:key serializer deserializer)
+  ;; Inserts the specified value at the specified index in the specified managed
+  ;; sequence, shifting the sequence's contents to make room. The specified
+  ;; serialization is used to wrap unmanaged values as managed serializables if
+  ;; necessary.
+  
+  (define* (gzochi:managed-sequence-insert! seq i obj #:key serialization)
     (or (>= i 0) (assertion-violation
 		  'gzochi:managed-sequence-insert! "Index out of bounds." i))
     (let ((head (managed-sequence-connector-target 
@@ -701,17 +800,16 @@
 	  
     (cond
      ((and (eq? head tail) (zero? (managed-sequence-node-size head)))
-      (managed-sequence-list-node-append! tail obj serializer deserializer))
+      (managed-sequence-list-node-append! tail obj serialization))
      ((not head)
       (assertion-violation 'gzochi:managed-sequence-insert! "Missing head."))
-     ((zero? i)
-      (managed-sequence-list-node-prepend! head obj serializer deserializer))
+     ((zero? i) (managed-sequence-list-node-prepend! head obj serialization))
      (else (receive (node index)
 	     (search-managed-sequence 
 	      (managed-sequence-tree-node-child (managed-sequence-root seq))
 	      0 (+ i 1))
 	     (managed-sequence-list-node-insert!
-	      node index obj serializer deserializer))))
+	      node index obj serialization))))
     (and-let* ((new-tail (managed-sequence-node-next tail)))
       (managed-sequence-connector-target-set! 
        (managed-sequence-tail seq) new-tail))))
@@ -728,8 +826,11 @@
 	(gzochi:managed-vector-ref 
 	 (managed-sequence-subsequence-contents subseq) index))))
 
-  (define* (gzochi:managed-sequence-set! 
-	    seq i obj #:key serializer deserializer)
+  ;; Overwrites the value at the specified index in the specified managed
+  ;; sequence with the specified value. The specified serialization is used to
+  ;; wrap unmanaged values as managed serializables if necessary.
+
+  (define* (gzochi:managed-sequence-set! seq i obj #:key serialization)
     (or (>= i 0) (assertion-violation
 		  'gzochi:managed-sequence-set! "Index out of bounds." i))
 		  
@@ -740,8 +841,7 @@
       (and-let* ((subseq (managed-sequence-list-node-subsequence node)))
 	(gzochi:managed-vector-set! 
 	 (managed-sequence-subsequence-contents subseq) index obj 
-	 #:serializer serializer 
-	 #:deserializer deserializer))))
+	 #:serialization serialization))))
 
   (define (gzochi:managed-sequence-size seq)
     (define (managed-sequence-size-inner node size)
@@ -770,10 +870,14 @@
        0 (+ i 1))
       (managed-sequence-list-node-delete-at! node index)))
 
-  (define* (gzochi:managed-sequence-add! seq obj #:key serializer deserializer)
+  ;; Appends the specified value to the end of the specified managed sequence.
+  ;; The specified serialization is used to wrap the value as a managed
+  ;; serializable if necessary.
+  
+  (define* (gzochi:managed-sequence-add! seq obj #:key serialization)
     (let ((tail (managed-sequence-connector-target 
 		 (managed-sequence-tail seq))))
-      (managed-sequence-list-node-append! tail obj serializer deserializer)
+      (managed-sequence-list-node-append! tail obj serialization)
       (and-let* ((new-tail (managed-sequence-node-next tail)))
 	(managed-sequence-connector-target-set! 
 	 (managed-sequence-tail seq) new-tail))))
@@ -890,12 +994,20 @@
 	(let* ((wrapped-key (not (gzochi:managed-record? key)))
 	       (key (if wrapped-key
 			(gzochi:make-managed-serializable 
-			 key key-serializer key-deserializer)
+			 key (gzochi:make-serialization-reference
+			      (gzochi:callback-procedure key-serializer)
+			      (gzochi:callback-module key-serializer)
+			      (gzochi:callback-procedure key-deserializer)
+			      (gzochi:callback-module key-deserializer)))
 			key))
 	       (wrapped-value (not (gzochi:managed-record? value)))
 	       (value (if wrapped-value
-			  (gzochi:make-managed-serializable
-			   value value-serializer value-deserializer)
+			  (gzochi:make-managed-serializable 
+			   value (gzochi:make-serialization-reference
+				  (gzochi:callback-procedure value-serializer)
+				  (gzochi:callback-module value-serializer)
+				  (gzochi:callback-procedure value-deserializer)
+				  (gzochi:callback-module value-deserializer)))
 			  value)))
 
 	  (p hash key wrapped-key value wrapped-value #f)))))
@@ -929,7 +1041,11 @@
 	       "Serialization must be specified for unmanaged values."))
 	  (managed-hashtable-entry-value-internal-set!
 	   entry (gzochi:make-managed-serializable 
-		  value value-serializer value-deserializer))
+		  value (gzochi:make-serialization-reference
+			 (gzochi:callback-procedure value-serializer)
+			 (gzochi:callback-module value-serializer)
+			 (gzochi:callback-procedure value-deserializer)
+			 (gzochi:callback-module value-deserializer))))
 	  (managed-hashtable-entry-wrapped-value-set! entry #t))))
 
   (gzochi:define-managed-record-type managed-hashtable-node
@@ -1378,6 +1494,11 @@
 		  (loop next-leaf (first-entry next-leaf) entries)
 		  (reverse entries)))))))
 
+  ;; Returns two values: A managed vector containing the keys of the specified
+  ;; managed hashtable, and a managed vector containing the values. The keys and
+  ;; values in the returned managed vectors will be in corresponding relative
+  ;; order.
+  
   (define (gzochi:managed-hashtable-entries ht)
     (let* ((entries (managed-hashtable-entries ht))
 	   (num-entries (length entries))
@@ -1391,24 +1512,25 @@
 		  (let ((ms (managed-hashtable-entry-key-internal entry)))
 		    (gzochi:managed-vector-set!
 		     key-vector i (gzochi:managed-serializable-value ms)
-		     #:serializer (gzochi:managed-serializable-serializer ms)
-		     #:deserializer (gzochi:managed-serializable-deserializer 
-				     ms)))
+		     #:serialization (gzochi:managed-serializable-serialization
+				      ms)))
 		  (gzochi:managed-vector-set! 
 		   key-vector i (managed-hashtable-entry-key entry)))
 	      (if (managed-hashtable-entry-wrapped-value? entry)
 		  (let ((ms (managed-hashtable-entry-value-internal entry)))
 		    (gzochi:managed-vector-set!
 		     value-vector i (gzochi:managed-serializable-value ms)
-		     #:serializer (gzochi:managed-serializable-serializer ms)
-		     #:deserializer (gzochi:managed-serializable-deserializer 
-				     ms)))
+		     #:serialization (gzochi:managed-serializable-serialization
+				      ms)))
 		  (gzochi:managed-vector-set! 
 		   value-vector i (managed-hashtable-entry-value entry)))
 	      (loop (+ i 1) (cdr entries)))))
 
       (values key-vector value-vector)))
 
+  ;; Returns a managed vector containing the keys of the specified managed
+  ;; hashtable.
+  
   (define (gzochi:managed-hashtable-keys ht)
     (let* ((entries (managed-hashtable-entries ht))
 	   (num-entries (length entries))
@@ -1421,9 +1543,8 @@
 		  (let ((ms (managed-hashtable-entry-key-internal entry)))
 		    (gzochi:managed-vector-set!
 		     key-vector i (gzochi:managed-serializable-value ms)
-		     #:serializer (gzochi:managed-serializable-serializer ms)
-		     #:deserializer (gzochi:managed-serializable-deserializer 
-				     ms)))
+		     #:serialization (gzochi:managed-serializable-serialization
+				      ms)))
 		     
 		  (gzochi:managed-vector-set!
 		   key-vector i (managed-hashtable-entry-key entry)))

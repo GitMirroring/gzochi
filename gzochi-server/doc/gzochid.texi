@@ -1970,13 +1970,13 @@ Returns a newly allocated managed vector of @var{len} elements. The
 initial contents of each position is set to @code{#f}.
 @end deffn
 
-@deffn {Scheme Procedure} gzochi:managed-vector #:key serializer deserializer #:rest arg ...
+@deffn {Scheme Procedure} gzochi:managed-vector #:key serialization #:rest arg ...
 Returns a newly allocated managed vector composed of the given 
-arguments. If any vector element is not a managed record, the 
-keyword arguments @var{#:serializer} and @var{#:deserializer} must 
-be given (in the form of @code{gzochi:callback} records), and
-managed serializable wrappers will be generated to hold any 
-unmanaged elements.
+arguments. If any vector element is not a managed record, the
+keyword argument @var{#:serialization} must be given (in the form of
+a @code{gzochi:serialization-reference} record), and managed
+serializable wrappers will be generated to hold any unmanaged
+elements.
 @end deffn
 
 @deffn {Scheme Procedure} gzochi:managed-vector?
@@ -1989,14 +1989,14 @@ Returns the contents of position @var{k} of @var{vec}. @var{k} must
 be a valid index of @var{vec}.
 @end deffn
 
-@deffn {Scheme Procedure} gzochi:managed-vector-set! vec k obj #:key serializer deserializer
+@deffn {Scheme Procedure} gzochi:managed-vector-set! vec k obj #:key serialization
 Stores @var{obj} at position @var{k} of @var{vec}. @var{k} must be a
 valid index of @var{vec}. The value returned by 
 @code{gzochi:managed-vector-set!} is unspecified. If @var{obj} is
-not a managed record, the keyword arguments @var{#:serializer} and 
-@var{#:deserializer} must be given (in the form of 
-@code{gzochi:callback} records), and a managed serializable wrapper
-will be generated to hold @var{obj}.
+not a managed record, the keyword argument @var{#:serialization}
+must be given (in the form of @code{gzochi:serialization-reference}
+record), and a managed serializable wrapper will be generated to
+hold @var{obj}.
 @end deffn
 
 @deffn {Scheme Procedure} gzochi:managed-vector-length vector
@@ -2229,6 +2229,27 @@ the operation of subsequent deserializers.
 @deffnx {Scheme Procedure} gzochi:serialization-deserializer serialization
 The base serialization record-type, constructor, predicate, and
 field accessors.
+@end deffn
+
+@defvar {Record Type} gzochi:serialization-reference
+@end defvar
+@deffn {Scheme Procedure} gzochi:make-serialization-reference serializer-procedure serializer-module-name deserializer-procedure deserializer-module-name
+@deffnx {Scheme Procedure} gzochi:serialization-reference-serializer-procedure serialization-ref
+@deffnx {Scheme Procedure} gzochi:serialization-reference-serializer-module-name serialization-ref
+@deffnx {Scheme Procedure} gzochi:serialization-reference-deserializer-procedure serialization-ref
+@deffnx {Scheme Procedure} gzochi:serialization-reference-deserializer-module-name serialization-ref
+A subtype of @code{gzochi:serialization} that is itself serializable
+in terms of qualified procedure references to serializer and
+deserializer procedures.
+@end deffn
+
+@deffn {Scheme Syntax} g:<-> (serializer-module-name ...) serializer-procedure (deserializer-module-name ...) deserializer-procedure
+@deffnx {Scheme Syntax} g:<-> serializer-procedure deserializer-procedure
+Expands to an invocation of
+@code{gzochi:make-serialization-reference} with the specified
+serializer and deserializer procedures and modules. If the module
+names are omitted, the module in which @var{serializer-procedure}
+and @var{deserializer-procedure} are defined will be used.
 @end deffn
 
 @defvar {Scheme Variable} gzochi:integer-serialization
