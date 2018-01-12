@@ -290,7 +290,7 @@
   ;; Returns a list of the objects in the specified managed vector.
   
   (define (gzochi:managed-vector->list vec)
-    (let ((wrap-bit-set ((gzochi:managed-vector-wrap-bit-set vec))))
+    (let ((wrap-bit-set (gzochi:managed-vector-wrap-bit-set vec)))
       (let loop ((i 0)
 		 (wrapped-lst (vector->list (gzochi:managed-vector-vector vec)))
 		 (unwrapped-lst '()))
@@ -340,21 +340,28 @@
       (gzochi:managed-record-constructor
        (gzochi:make-managed-record-constructor-descriptor
 	managed-vector #f (lambda (p)
-			    (lambda (wrap-bit-set vec)
-			      (p wrap-bit-set vec))))))
+			    (lambda (wrap-bits vec) (p wrap-bits vec))))))
 
-    (let loop ((lst l)
-	       (wrapped-objs '())
-	       (wrap-bit-set 0))
-
-      (if (null? lst)
-	  (constructor wrap-bit-set (list->vector (reverse wrapped-objs)))
-	  (let* ((obj (car lst))
-		 (wrapped-obj (maybe-wrap obj serialization)))
-	    (loop (cdr lst)
-		  (cons (gzochi:create-reference wrapped-obj) wrapped-objs)
-		  (bitwise-ior (bitwise-arithmetic-shift wrap-bit-set 1)
-			       (if (eq? obj wrapped-obj) 0 1)))))))
+    (let loop ((i 0)
+	       (lst l)
+	       (objs '())
+	       (wrap-bits 0)
+	       (last-was-keyword? #f))
+      
+      (cond ((null? lst) (constructor (bitwise-reverse-bit-field wrap-bits 0 i)
+				      (list->vector (reverse objs))))
+	    (last-was-keyword? (loop i (cdr lst) objs wrap-bits #f))
+	    (else (let ((obj (car lst)))
+		    (if (keyword? obj)
+			(loop i (cdr lst) objs wrap-bits #t)
+			(let ((wobj (maybe-wrap obj serialization)))
+			  (loop (+ i 1)
+				(cdr lst)
+				(cons (gzochi:create-reference wobj) objs)
+				(bitwise-ior
+				 (bitwise-arithmetic-shift wrap-bits 1)
+				 (if (eq? obj wobj) 0 1))
+				#f))))))))
 
   ;; Destructively shifts the contents of the specified managed vector right by
   ;; the specified count (which must be 1) starting at the specified index. This

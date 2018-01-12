@@ -37,6 +37,46 @@
 
 (test-runner-current (gzochi:test-runner))
 
+(test-begin "gzochi:managed-vector")
+
+(test-group "ref"
+  (let ((vec (gzochi:make-managed-vector 2)))
+    (test-eqv #f (gzochi:managed-vector-ref vec 0))
+    (test-eqv #f (gzochi:managed-vector-ref vec 1))
+	      
+    (gzochi:managed-vector-set! vec 0 (make-test-record "foo"))
+    (gzochi:managed-vector-set! vec 1 "bar" #:serialization str-serialization)
+
+    (test-equal "foo" (test-record-foo (gzochi:managed-vector-ref vec 0)))
+    (test-equal "bar" (gzochi:managed-vector-ref vec 1))))
+
+(test-group "->list"
+  (let ((vec (gzochi:make-managed-vector 2)))
+    (gzochi:managed-vector-set! vec 0 (make-test-record "foo"))
+    (gzochi:managed-vector-set! vec 1 "bar" #:serialization str-serialization)
+    (let ((lst (gzochi:managed-vector->list vec)))
+      (test-eqv 2 (length lst))
+      (test-equal "foo" (test-record-foo (car lst)))
+      (test-equal "bar" (cadr lst)))))
+
+(test-group "set!"
+  (let ((vec (gzochi:make-managed-vector 2)))
+    (gzochi:managed-vector-set! vec 0 (make-test-record "foo"))
+    (gzochi:managed-vector-set! vec 1 "bar" #:serialization str-serialization)
+    (gzochi:managed-vector-set! vec 0 "foo" #:serialization str-serialization)
+    (gzochi:managed-vector-set! vec 1 (make-test-record "bar"))
+    (test-equal "foo" (gzochi:managed-vector-ref vec 0))
+    (test-equal "bar" (test-record-foo (gzochi:managed-vector-ref vec 1)))))
+	    
+(test-group "literal"
+  (let ((vec (gzochi:managed-vector (make-test-record "foo") "bar"
+				    #:serialization str-serialization)))
+    (test-eqv 2 (gzochi:managed-vector-length vec))
+    (test-equal "foo" (test-record-foo (gzochi:managed-vector-ref vec 0)))
+    (test-equal "bar" (gzochi:managed-vector-ref vec 1))))
+
+(test-end "gzochi:managed-vector")
+
 (test-begin "gzochi:managed-sequence")
 
 (test-group "->list"
