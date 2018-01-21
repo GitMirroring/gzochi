@@ -2,7 +2,7 @@
 #
 # Makefile.am: Automake input file.
 #
-# Copyright (C) 2017 Julian Graham
+# Copyright (C) 2018 Julian Graham
 #
 # This is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -66,6 +66,7 @@ test_programs = \
 	test-storage-dataclient \
 	test-storage-mem \
 	test-task \
+	test-taskmap-mem \
 	test-util
 
 dist_noinst_DATA = test-gzochi-migrate.conf.in test-gzochi-migrate.xml \
@@ -471,6 +472,11 @@ test_storage_mem_LDADD = $(top_builddir)/src/libgzochid_la-storage-mem.o \
 test_task_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
 test_task_SOURCES = test-task.c 
 test_task_LDADD = $(top_builddir)/src/libgzochid_la-task.o \
+	@GLIB_LIBS@
+
+test_taskmap_mem_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
+test_taskmap_mem_SOURCES = test-taskmap-mem.c
+test_taskmap_mem_LDADD = $(top_builddir)/src/libgzochi_metad_la-taskmap-mem.o \
 	@GLIB_LIBS@
 
 test_util_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
