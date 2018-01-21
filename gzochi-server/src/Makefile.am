@@ -2,7 +2,7 @@
 #
 # Makefile.am: Automake input file.
 #
-# Copyright (C) 2017 Julian Graham
+# Copyright (C) 2018 Julian Graham
 #
 # This is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -56,7 +56,7 @@ noinst_HEADERS = admin.h app-task.h app.h auth_int.h callback.h channel.h \
 	resolver.h schedule.h scheme.h scheme-task.h session.h \
 	sessionclient-protocol.h sessionclient.h sessionserver-protocol.h \
 	sessionserver.h socket.h stats.h storage-dataclient.h storage-mem.h \
-	storage.h task.h threads.h toollib.h tx.h txlog.h util.h
+	storage.h task.h taskmap.h threads.h toollib.h tx.h txlog.h util.h
 
 noinst_LTLIBRARIES = libgzochid.la libgzochi-metad.la
 
