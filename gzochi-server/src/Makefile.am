@@ -56,7 +56,7 @@ noinst_HEADERS = admin.h app-task.h app.h auth_int.h callback.h channel.h \
 	resolver.h schedule.h scheme.h scheme-task.h session.h \
 	sessionclient-protocol.h sessionclient.h sessionserver-protocol.h \
 	sessionserver.h socket.h stats.h storage-dataclient.h storage-mem.h \
-	storage.h task.h taskma-mem.h taskmap.h threads.h toollib.h tx.h \
+	storage.h task.h taskmap-mem.h taskmap.h threads.h toollib.h tx.h \
 	txlog.h util.h
 
 noinst_LTLIBRARIES = libgzochid.la libgzochi-metad.la
