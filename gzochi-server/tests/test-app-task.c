@@ -1,5 +1,5 @@
 /* test-app-task.c: Test routines for app-task.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -72,7 +72,7 @@ test_application_task_ref ()
 }
 
 void
-gzochid_schedule_submit_task (gzochid_task_queue *task_queue,
+gzochid_schedule_submit_task (GzochidTaskQueue *task_queue,
 			      gzochid_task *task)
 {
   task->worker (task->data, NULL);

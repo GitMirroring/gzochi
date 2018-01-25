@@ -1,5 +1,5 @@
 /* app.h: Prototypes and declarations for app.c
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -59,7 +59,7 @@ struct _gzochid_application_context
 
   gzochid_oid_allocation_strategy *oid_strategy;
 
-  gzochid_task_queue *task_queue;
+  GzochidTaskQueue *task_queue;
   struct timeval tx_timeout;
   
   GHashTable *oids_to_clients;
@@ -89,7 +89,7 @@ void gzochid_application_context_init (gzochid_application_context *,
 				       GzochidMetaClientContainer *,
 				       GzochidAuthPluginRegistry *,
 				       gzochid_storage_engine_interface *,
-				       const char *, gzochid_task_queue *,
+				       const char *, GzochidTaskQueue *,
 				       struct timeval);
 
 void gzochid_application_context_free (gzochid_application_context *);

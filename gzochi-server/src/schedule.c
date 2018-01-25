@@ -1,5 +1,5 @@
 /* schedule.c: Task execution and task queue management routines for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -17,11 +17,13 @@
 
 #include <assert.h>
 #include <glib.h>
+#include <glib-object.h>
 #include <libguile.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <sys/time.h>
 
+#include "config.h"
 #include "schedule.h"
 #include "task.h"
 #include "util.h"
@@ -33,26 +35,6 @@ enum gzochid_pending_task_state
     GZOCHID_PENDING_TASK_STATE_PENDING,
     GZOCHID_PENDING_TASK_STATE_COMPLETED
   };
-
-/* The task queue structure. */
-
-struct _gzochid_task_queue
-{
-  /* A condition variable to signal when the contents of the queue have been 
-     modified. */
-  
-  GCond cond; 
-  GMutex mutex; /* The accompanying mutex. */
-
-  GThread *consumer_thread; /* The pool feeder thread. */
-
-  /* Indicates whether or not the consumer thread should continue. */
-  
-  gboolean running; 
-
-  GQueue *queue; /* The task queue. */
-  GThreadPool *pool; /* The pool to which ready tasks are fed. */
-};
 
 /* The pending task structure. Represents the status of a task submitted to a
    task execution queue. 
@@ -77,19 +59,20 @@ struct _gzochid_pending_task
 
 typedef struct _gzochid_pending_task gzochid_pending_task;
 
-gzochid_task_queue *
-gzochid_schedule_task_queue_new (GThreadPool *pool)
+static gzochid_pending_task *
+gzochid_pending_task_new (gzochid_task *task, gboolean destroy_on_execute)
 {
-  gzochid_task_queue *task_queue = malloc (sizeof (gzochid_task_queue));
+  gzochid_pending_task *pending_task = malloc (sizeof (gzochid_pending_task));
+
+  pending_task->base = *task;
+
+  pending_task->state = GZOCHID_PENDING_TASK_STATE_PENDING;
+  pending_task->destroy_on_execute = destroy_on_execute;
   
-  g_cond_init (&task_queue->cond);
-  g_mutex_init (&task_queue->mutex);
-  task_queue->queue = g_queue_new ();
-
-  task_queue->pool = pool;
-  task_queue->consumer_thread = NULL;
-
-  return task_queue;
+  g_cond_init (&pending_task->cond);
+  g_mutex_init (&pending_task->mutex);
+ 
+  return pending_task;
 }
 
 static void 
@@ -101,15 +84,138 @@ free_pending_task (gzochid_pending_task *pending_task)
   free (pending_task);
 }
 
-void
-gzochid_schedule_task_queue_free (gzochid_task_queue *task_queue)
+gint 
+pending_task_compare (gconstpointer a, gconstpointer b, gpointer user_data)
 {
-  g_cond_clear (&task_queue->cond);
-  g_mutex_clear (&task_queue->mutex);
+  const gzochid_task *task_a = a;
+  const gzochid_task *task_b = b;
 
-  g_queue_free_full (task_queue->queue, (GDestroyNotify) free_pending_task);
+  if (task_a->target_execution_time.tv_sec <
+      task_b->target_execution_time.tv_sec)
+    return -1;
+  else if (task_a->target_execution_time.tv_sec 
+	   > task_b->target_execution_time.tv_sec)
+    return 1;
+  else return task_a->target_execution_time.tv_usec 
+	 - task_b->target_execution_time.tv_usec;
+}
 
-  free (task_queue);
+/* The task queue structure. */
+
+struct _GzochidTaskQueue
+{
+  GObject parent_instance;
+
+  GzochidConfiguration *configuration;
+  
+  /* A condition variable to signal when the contents of the queue have been 
+     modified. */
+  
+  GCond cond; 
+  GMutex mutex; /* The accompanying mutex. */
+
+  GThread *consumer_thread; /* The pool feeder thread. */
+
+  /* Indicates whether or not the consumer thread should continue. */
+  
+  gboolean running; 
+
+  GQueue *queue; /* The task queue. */
+  GThreadPool *pool; /* The pool to which ready tasks are fed. */
+};
+
+/* Boilerplate setup for the task queue object. */
+
+G_DEFINE_TYPE (GzochidTaskQueue, gzochid_task_queue, G_TYPE_OBJECT);
+
+enum gzochid_task_queue_properties
+  {
+    PROP_CONFIGURATION = 1,
+    N_PROPERTIES
+  };
+
+static GParamSpec *obj_properties[N_PROPERTIES] = { NULL };
+
+static void
+gzochid_task_queue_constructed (GObject *obj)
+{
+  GzochidTaskQueue *self = GZOCHID_TASK_QUEUE (obj);
+
+  GHashTable *config = gzochid_configuration_extract_group
+    (self->configuration, "game");
+  int max_threads = gzochid_config_to_int 
+    (g_hash_table_lookup (config, "thread_pool.max_threads"), 4);
+
+  self->pool = gzochid_thread_pool_new (self, max_threads, TRUE, NULL);
+
+  g_hash_table_destroy (config);
+}
+
+static void
+gzochid_task_queue_set_property (GObject *object, guint property_id,
+				 const GValue *value, GParamSpec *pspec)
+{
+  GzochidTaskQueue *self = GZOCHID_TASK_QUEUE (object);
+
+  switch (property_id)
+    {
+    case PROP_CONFIGURATION:
+      self->configuration = g_object_ref (g_value_get_object (value));
+      break;
+      
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
+      break;
+    }
+}
+
+static void
+gzochid_task_queue_dispose (GObject *object)
+{
+  GzochidTaskQueue *queue = GZOCHID_TASK_QUEUE (object);
+
+  g_object_unref (queue->configuration);
+  
+  G_OBJECT_CLASS (gzochid_task_queue_parent_class)->dispose (object);
+}
+
+static void
+gzochid_task_queue_finalize (GObject *gobject)
+{
+  GzochidTaskQueue *queue = GZOCHID_TASK_QUEUE (gobject);
+
+  g_cond_clear (&queue->cond);
+  g_mutex_clear (&queue->mutex);
+
+  g_queue_free_full (queue->queue, (GDestroyNotify) free_pending_task);
+
+  G_OBJECT_CLASS (gzochid_task_queue_parent_class)->finalize (gobject);  
+}
+
+static void
+gzochid_task_queue_class_init (GzochidTaskQueueClass *klass)
+{
+  GObjectClass *object_class = G_OBJECT_CLASS (klass);
+
+  object_class->constructed = gzochid_task_queue_constructed;
+  object_class->dispose = gzochid_task_queue_dispose;
+  object_class->finalize = gzochid_task_queue_finalize;
+  object_class->set_property = gzochid_task_queue_set_property;
+
+  obj_properties[PROP_CONFIGURATION] = g_param_spec_object
+    ("configuration", "config", "The global configuration object",
+     GZOCHID_TYPE_CONFIGURATION, G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
+
+  g_object_class_install_properties
+    (object_class, N_PROPERTIES, obj_properties);
+}
+
+static void
+gzochid_task_queue_init (GzochidTaskQueue *self)
+{
+  g_cond_init (&self->cond);
+  g_mutex_init (&self->mutex);
+  self->queue = g_queue_new ();
 }
 
 static void *
@@ -154,7 +260,7 @@ pending_task_executor (gpointer data, gpointer user_data)
 gpointer 
 gzochid_schedule_task_executor (gpointer data)
 {
-  gzochid_task_queue *task_queue = data;
+  GzochidTaskQueue *task_queue = data;
 
   g_mutex_lock (&task_queue->mutex);
   while (task_queue->running)
@@ -192,7 +298,7 @@ gzochid_schedule_task_executor (gpointer data)
 }
 
 void 
-gzochid_schedule_task_queue_start (gzochid_task_queue *task_queue)
+gzochid_schedule_task_queue_start (GzochidTaskQueue *task_queue)
 {
   g_mutex_lock (&task_queue->mutex);
   if (task_queue->consumer_thread == NULL)
@@ -205,7 +311,7 @@ gzochid_schedule_task_queue_start (gzochid_task_queue *task_queue)
 }
 
 void
-gzochid_schedule_task_queue_stop (gzochid_task_queue *task_queue)
+gzochid_schedule_task_queue_stop (GzochidTaskQueue *task_queue)
 {
   g_mutex_lock (&task_queue->mutex);
   if (task_queue->consumer_thread != NULL)
@@ -221,38 +327,6 @@ gzochid_schedule_task_queue_stop (gzochid_task_queue *task_queue)
       g_thread_join (consumer_thread_handle);
     }
   else g_mutex_unlock (&task_queue->mutex);
-}
-
-static gzochid_pending_task *
-gzochid_pending_task_new (gzochid_task *task, gboolean destroy_on_execute)
-{
-  gzochid_pending_task *pending_task = malloc (sizeof (gzochid_pending_task));
-
-  pending_task->base = *task;
-
-  pending_task->state = GZOCHID_PENDING_TASK_STATE_PENDING;
-  pending_task->destroy_on_execute = destroy_on_execute;
-  
-  g_cond_init (&pending_task->cond);
-  g_mutex_init (&pending_task->mutex);
- 
-  return pending_task;
-}
-
-gint 
-pending_task_compare (gconstpointer a, gconstpointer b, gpointer user_data)
-{
-  const gzochid_task *task_a = a;
-  const gzochid_task *task_b = b;
-
-  if (task_a->target_execution_time.tv_sec <
-      task_b->target_execution_time.tv_sec)
-    return -1;
-  else if (task_a->target_execution_time.tv_sec 
-	   > task_b->target_execution_time.tv_sec)
-    return 1;
-  else return task_a->target_execution_time.tv_usec 
-	 - task_b->target_execution_time.tv_usec;
 }
 
 static void 
@@ -283,8 +357,7 @@ clone_task (gconstpointer src, gpointer data)
 }
 
 void
-gzochid_schedule_submit_task_chain (gzochid_task_queue *task_queue, 
-				    GList *tasks)
+gzochid_schedule_submit_task_chain (GzochidTaskQueue *task_queue, GList *tasks)
 {
   GList *tasks_copy = gzochid_util_list_copy_deep (tasks, clone_task, NULL);
   gzochid_task task;
@@ -300,7 +373,7 @@ gzochid_schedule_submit_task_chain (gzochid_task_queue *task_queue,
 }
 
 static gzochid_pending_task *
-submit_task (gzochid_task_queue *task_queue, gzochid_task *task,
+submit_task (GzochidTaskQueue *task_queue, gzochid_task *task,
 	     gboolean destroy_on_execute)
 {
   gzochid_pending_task *pending_task =
@@ -316,14 +389,13 @@ submit_task (gzochid_task_queue *task_queue, gzochid_task *task,
 }
 
 void
-gzochid_schedule_submit_task (gzochid_task_queue *task_queue,
-			      gzochid_task *task)
+gzochid_schedule_submit_task (GzochidTaskQueue *task_queue, gzochid_task *task)
 {
   submit_task (task_queue, task, TRUE);
 }
 
 void 
-gzochid_schedule_run_task (gzochid_task_queue *task_queue, gzochid_task *task)
+gzochid_schedule_run_task (GzochidTaskQueue *task_queue, gzochid_task *task)
 {
   gzochid_pending_task *pending_task = submit_task (task_queue, task, FALSE);
 

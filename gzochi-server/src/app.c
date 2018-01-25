@@ -1,5 +1,5 @@
 /* app.c: Application context routines for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -430,12 +430,12 @@ gzochid_application_context_init
  GzochidMetaClientContainer *metaclient_container,
  GzochidAuthPluginRegistry *auth_plugin_registry,
  gzochid_storage_engine_interface *iface, const char *work_dir,
- gzochid_task_queue *task_queue, struct timeval tx_timeout)
+ GzochidTaskQueue *task_queue, struct timeval tx_timeout)
 {
   context->authenticator = gzochid_auth_function_pass_thru;
   context->descriptor = g_object_ref (descriptor);
   context->storage_engine_interface = iface;
-  context->task_queue = task_queue;
+  context->task_queue = g_object_ref (task_queue);
   context->tx_timeout = tx_timeout;
   
   initialize_auth (context, auth_plugin_registry);

@@ -1,5 +1,5 @@
 /* game.c: Game context management routines for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -65,12 +65,10 @@ struct _GzochidGameServer
 {
   GObject parent_instance; /* The parent struct, for casting. */
   
-  GThreadPool *pool; /* Thread pool for task queue. */
-
   /* Non-durable queue of tasks pending execution on behalf of running 
      applications. */
 
-  gzochid_task_queue *task_queue; 
+  GzochidTaskQueue *task_queue; 
   
   int port; /* Port on which the game server listens for connections. */
   char *apps_dir; /* Directory to scan for application deployments. */
@@ -112,6 +110,7 @@ G_DEFINE_TYPE (GzochidGameServer, gzochid_game_server, G_TYPE_OBJECT);
 enum gzochid_game_server_properties
   {
     PROP_CONFIGURATION = 1,
+    PROP_TASK_QUEUE,
     PROP_SOCKET_SERVER,
     PROP_EVENT_LOOP,
     PROP_META_CLIENT_CONTAINER,
@@ -128,14 +127,9 @@ game_server_constructed (GObject *obj)
 
   GHashTable *config = gzochid_configuration_extract_group
     (self->configuration, "game");
-  int max_threads = gzochid_config_to_int 
-    (g_hash_table_lookup (config, "thread_pool.max_threads"), 4);
   long tx_timeout_ms = gzochid_config_to_long 
     (g_hash_table_lookup (config, "tx.timeout"), DEFAULT_TX_TIMEOUT_MS);
        
-  self->pool = gzochid_thread_pool_new (self, max_threads, TRUE, NULL);
-  self->task_queue = gzochid_schedule_task_queue_new (self->pool);
-
   self->port = gzochid_config_to_int
     (g_hash_table_lookup (config, "server.port"), 8001);
 
@@ -162,7 +156,8 @@ game_server_dispose (GObject *obj)
   g_object_unref (self->configuration);
   g_object_unref (self->event_loop);
   g_object_unref (self->socket_server);
-
+  g_object_unref (self->task_queue);
+  
   G_OBJECT_CLASS (gzochid_game_server_parent_class)->dispose (obj);
 }
 
@@ -186,6 +181,10 @@ game_server_set_property (GObject *obj, guint property_id, const GValue *value,
     {
     case PROP_CONFIGURATION:
       self->configuration = g_object_ref (g_value_get_object (value));
+      break;
+
+    case PROP_TASK_QUEUE:
+      self->task_queue = g_object_ref (g_value_get_object (value));
       break;
       
     case PROP_SOCKET_SERVER:
@@ -219,6 +218,10 @@ gzochid_game_server_class_init (GzochidGameServerClass *klass)
   obj_properties[PROP_CONFIGURATION] = g_param_spec_object
     ("configuration", "config", "The global configuration object",
      GZOCHID_TYPE_CONFIGURATION, G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
+
+  obj_properties[PROP_TASK_QUEUE] = g_param_spec_object
+    ("task-queue", "task-queue", "The global task queue",
+     GZOCHID_TYPE_TASK_QUEUE, G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
 
   obj_properties[PROP_SOCKET_SERVER] = g_param_spec_object
     ("socket-server", "socket-server", "The client-facing socket server",

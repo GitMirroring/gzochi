@@ -1,5 +1,5 @@
 /* game-protocol.c: Implementation of game application protocol.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -43,20 +43,20 @@
 struct _gzochid_game_protocol_closure
 {
   GzochidGameServer *game_server; /* Reference to the game server. */
-  gzochid_task_queue *task_queue; /* The game server's task queue. */
+  GzochidTaskQueue *task_queue; /* The game server's task queue. */
   struct timeval tx_timeout; /* The default task execution timeout. */
 };
 
 gzochid_game_protocol_closure *
 gzochid_game_protocol_create_closure (GzochidGameServer *game_server,
-				      gzochid_task_queue *task_queue,
+				      GzochidTaskQueue *task_queue,
 				      struct timeval tx_timeout)
 {
   gzochid_game_protocol_closure *closure =
     malloc (sizeof (gzochid_game_protocol_closure));
 
   closure->game_server = g_object_ref (game_server);
-  closure->task_queue = task_queue;
+  closure->task_queue = g_object_ref (task_queue);
   closure->tx_timeout = tx_timeout;
   
   return closure;

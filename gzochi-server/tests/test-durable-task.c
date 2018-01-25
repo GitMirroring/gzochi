@@ -20,6 +20,7 @@
 
 #include "app.h"
 #include "app-task.h"
+#include "config.h"
 #include "data.h"
 #include "durable-task.h"
 #include "game.h"
@@ -234,20 +235,36 @@ test_task_chain_inner0 (gpointer data)
   gzochid_application_task_unref (task_c);
 }
 
+static GzochidConfiguration *
+create_configuration ()
+{
+  GKeyFile *key_file = g_key_file_new ();
+  GzochidConfiguration *configuration = NULL;
+
+  g_key_file_set_value (key_file, "game", "lock.release.msec", "10");
+
+  configuration = g_object_new
+    (GZOCHID_TYPE_CONFIGURATION, "key_file", key_file, NULL);
+  
+  g_key_file_unref (key_file);
+
+  return configuration;
+}
+
 static void 
 test_task_chain_simple ()
 {
   test_context context;
   gboolean submitted = FALSE, done = FALSE;
-
+  GzochidConfiguration *config = create_configuration ();  
   gzochid_application_context *app_context = 
     gzochid_application_context_new ();
   gzochid_auth_identity *identity = gzochid_auth_identity_new ("test");
-  GThreadPool *pool = gzochid_thread_pool_new (NULL, 1, TRUE, NULL);
 
   application_context_init (app_context);
   app_context->tx_timeout = (struct timeval) { INT_MAX, INT_MAX };
-  app_context->task_queue = gzochid_schedule_task_queue_new (pool);
+  app_context->task_queue = g_object_new
+    (GZOCHID_TYPE_TASK_QUEUE, "configuration", config, NULL);
 
   gzochid_schedule_task_queue_start (app_context->task_queue);    
 
@@ -265,12 +282,13 @@ test_task_chain_simple ()
   g_assert_cmpstr (test_worker_string->str, ==, "abc");  
 
   gzochid_schedule_task_queue_stop (app_context->task_queue);
-  gzochid_schedule_task_queue_free (app_context->task_queue);
+  g_object_unref (app_context->task_queue);
 
-  g_thread_pool_free (pool, TRUE, TRUE);
   application_context_clear (app_context);
   gzochid_application_context_free (app_context);
   gzochid_auth_identity_unref (identity);
+
+  g_object_unref (config);
 }
 
 int
