@@ -71,7 +71,7 @@ test_programs = \
 
 dist_noinst_DATA = test-gzochi-migrate.conf.in test-gzochi-migrate.xml \
 	test-gzochi-migrate/game.xml test-gzochi-migrate/gzochi/test/migrate.scm
-dist_noinst_HEADERS = mock-data.h
+dist_noinst_HEADERS = mock-data.h mock-storage-engine.h
 dist_noinst_SCRIPTS = test-gzochi-dump.sh test-gzochi-load.sh \
 	test-gzochi-migrate.sh
 
