@@ -24,7 +24,7 @@
 #include "mock-storage-engine.h"
 #include "storage-mem.h"
 
-/* Mapping from `char *' to `gzochid_storage_context *'.
+/* Mapping from `char *' to `gzochid_storage_context *'. */
 
 static GHashTable *context_by_name;
 
