@@ -1,5 +1,5 @@
 /* oids-storage.c: A storage-based oid block allocation strategy for gzochid
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -117,17 +117,43 @@ allocate (gpointer user_data, gzochid_data_oids_block *ret, GError **err)
   return TRUE;
 }
 
+/* Close the meta store and environment on the way out. */
+
+static void
+close_free (gpointer data)
+{
+  gzochid_oid_storage_context *context = data;
+
+  context->engine->close_store (context->store);
+  context->engine->close_context (context->storage_context);
+
+  free (context);
+}
+
 gzochid_oid_allocation_strategy *
 gzochid_storage_oid_strategy_new (gzochid_storage_engine_interface *engine,
-				  gzochid_storage_context *storage_context,
-				  gzochid_storage_store *store)
+				  const char *path)
 {
   gzochid_oid_storage_context *context =
     malloc (sizeof (gzochid_oid_storage_context));
-
-  context->engine = engine;
-  context->storage_context = storage_context;
-  context->store = store;
   
-  return gzochid_oid_allocation_strategy_new (allocate, context, free);
+  context->engine = engine;
+  context->storage_context = engine->initialize ((char *) path);
+
+  if (context->storage_context == NULL)
+    {
+      g_critical ("Unable to initialize metadata storage. Exiting.");
+      exit (EXIT_FAILURE);
+    }
+  
+  context->store = engine->open
+    (context->storage_context, "meta", GZOCHID_STORAGE_CREATE);
+
+  if (context->store == NULL)
+    {
+      g_critical ("Unable to initialize metadata storage. Exiting.");
+      exit (EXIT_FAILURE);
+    }
+  
+  return gzochid_oid_allocation_strategy_new (allocate, context, close_free);
 }

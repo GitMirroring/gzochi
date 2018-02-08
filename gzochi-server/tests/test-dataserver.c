@@ -29,6 +29,7 @@
 #include "resolver.h"
 #include "storage-mem.h"
 
+static int test_context_refs = 0;
 static gzochid_storage_context *test_context = NULL;
 
 static gzochid_storage_store *oids = NULL;
@@ -46,6 +47,8 @@ test_storage_initialize (char *dir)
 {
   if (test_context == NULL)
     test_context = mem_initialize (dir);
+
+  test_context_refs++;
   return test_context;
 }
 
@@ -53,8 +56,12 @@ static void
 test_storage_close_context (gzochid_storage_context *context)
 {
   assert (test_context == context);
-  mem_close_context (context);
-  test_context = NULL;  
+
+  if (--test_context_refs == 0)
+    {
+      mem_close_context (context);
+      test_context = NULL;
+    }
 }
 
 static gzochid_storage_store *

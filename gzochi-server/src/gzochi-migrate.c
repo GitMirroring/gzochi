@@ -1,5 +1,5 @@
 /* gzochid-migrate.c: Utility for migrating game data schema
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -475,7 +475,6 @@ create_migration (gzochid_application_context *context,
 static void 
 cleanup_application_context (gzochid_application_context *context)
 {
-  context->storage_engine_interface->close_store (context->meta);
   context->storage_engine_interface->close_store (context->names);
   context->storage_engine_interface->close_store (context->oids);
 
@@ -604,7 +603,6 @@ create_application_context (char *path, char *app)
       exit (EXIT_FAILURE);
     }
 
-  context->meta = open_store (context, data_dir, "meta");
   context->names = open_store (context, data_dir, "names");
   context->oids = open_store (context, data_dir, "oids");
 

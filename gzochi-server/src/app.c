@@ -204,7 +204,6 @@ initialize_data (gzochid_application_context *app_context, const char *work_dir,
 {
   char *data_dir = g_strconcat
     (work_dir, "/", app_context->descriptor->name, NULL);
-  char *meta_db = g_strconcat (data_dir, "/meta", NULL);
   char *oids_db = g_strconcat (data_dir, "/oids", NULL);
   char *names_db = g_strconcat (data_dir, "/names", NULL);
 
@@ -261,8 +260,6 @@ initialize_data (gzochid_application_context *app_context, const char *work_dir,
     }
   
   app_context->storage_context = storage_context;
-  app_context->meta = app_context->storage_engine_interface->open 
-    (storage_context, meta_db, GZOCHID_STORAGE_CREATE);
   app_context->oids = app_context->storage_engine_interface->open 
     (storage_context, oids_db, GZOCHID_STORAGE_CREATE);
   app_context->names = app_context->storage_engine_interface->open 
@@ -293,11 +290,9 @@ initialize_data (gzochid_application_context *app_context, const char *work_dir,
       g_object_unref (metaclient);
     }
   else app_context->oid_strategy = gzochid_storage_oid_strategy_new
-	 (app_context->storage_engine_interface, app_context->storage_context,
-	  app_context->meta);
+	 (app_context->storage_engine_interface, data_dir);
 
   free (data_dir);
-  free (meta_db);
   free (oids_db);
   free (names_db);
 }

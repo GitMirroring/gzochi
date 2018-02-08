@@ -53,7 +53,6 @@ struct _gzochid_application_context
   gzochid_storage_engine_interface *storage_engine_interface;
   
   gzochid_storage_context *storage_context;
-  gzochid_storage_store *meta;
   gzochid_storage_store *oids;
   gzochid_storage_store *names;
 

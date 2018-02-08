@@ -88,9 +88,6 @@ test_scheme_task_fixture_setup (struct test_scheme_task_fixture *fixture,
   fixture->app_context->storage_engine_interface = fixture->storage_interface;
   fixture->app_context->storage_context =
     fixture->storage_interface->initialize ("/tmp");
-  fixture->app_context->meta = fixture->storage_interface->open
-    (fixture->app_context->storage_context, "/tmp/meta",
-     GZOCHID_STORAGE_CREATE);
   fixture->app_context->oids = fixture->storage_interface->open
     (fixture->app_context->storage_context, "/tmp/oids",
      GZOCHID_STORAGE_CREATE);
@@ -99,8 +96,7 @@ test_scheme_task_fixture_setup (struct test_scheme_task_fixture *fixture,
      GZOCHID_STORAGE_CREATE);
 
   fixture->app_context->oid_strategy = gzochid_storage_oid_strategy_new
-    (fixture->storage_interface, fixture->app_context->storage_context,
-     fixture->app_context->meta);
+    (fixture->storage_interface, "/tmp");
 
   g_key_file_unref (key_file);
   g_object_unref (configuration);
@@ -113,7 +109,6 @@ test_scheme_task_fixture_teardown (struct test_scheme_task_fixture *fixture,
   g_object_unref (fixture->app_context->descriptor);
   gzochid_auth_identity_cache_destroy (fixture->app_context->identity_cache);
 
-  fixture->storage_interface->close_store (fixture->app_context->meta);
   fixture->storage_interface->close_store (fixture->app_context->oids);
   fixture->storage_interface->close_store (fixture->app_context->names);
   fixture->storage_interface->close_context

@@ -1,5 +1,5 @@
 /* test-session.c: Test routines for session.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -89,8 +89,6 @@ application_context_init (gzochid_application_context *context)
   context->storage_engine_interface = &gzochid_storage_engine_interface_mem;
   context->storage_context = 
     gzochid_storage_engine_interface_mem.initialize ("/dev/null");
-  context->meta = gzochid_storage_engine_interface_mem.open
-    (context->storage_context, "/dev/null", 0);
   context->oids = gzochid_storage_engine_interface_mem.open 
     (context->storage_context, "/dev/null", 0);
   context->names = gzochid_storage_engine_interface_mem.open 
@@ -107,7 +105,6 @@ application_context_clear (gzochid_application_context *context)
   if (context->metaclient != NULL)
     g_object_unref (context->metaclient);
   
-  gzochid_storage_engine_interface_mem.close_store (context->meta);
   gzochid_storage_engine_interface_mem.close_store (context->oids);
   gzochid_storage_engine_interface_mem.close_store (context->names);
 

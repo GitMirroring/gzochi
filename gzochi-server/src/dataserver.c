@@ -73,7 +73,6 @@ struct _gzochi_metad_dataserver_application_store
   /* The lockable binding store. */
   
   gzochi_metad_dataserver_lockable_store *names;
-  gzochid_storage_store *meta; /* The metadata store. */
 
   /* The oid allocation strategy. */
   
@@ -181,8 +180,6 @@ close_application_store (gpointer key, gpointer value, gpointer user_data)
   STORAGE_INTERFACE (server)->close_store (store->names->store);
   gzochid_lock_table_free (store->names->locks);
   free (store->names);
-
-  STORAGE_INTERFACE (server)->close_store (store->meta);
 
   STORAGE_INTERFACE (server)->close_context (store->storage_context);
 
@@ -355,11 +352,7 @@ ensure_open_application_store (const GzochiMetadDataServer *server,
 	(store->storage_context, "names", GZOCHID_STORAGE_CREATE);
       store->names->locks = gzochid_lock_table_new ("names"); 
 
-      store->meta = iface->open
-	(store->storage_context, "meta", GZOCHID_STORAGE_CREATE);
-
-      store->oid_strategy = gzochid_storage_oid_strategy_new
-	(iface, store->storage_context, store->meta);
+      store->oid_strategy = gzochid_storage_oid_strategy_new (iface, app);
       
       g_hash_table_insert (server->application_stores, strdup (app), store);
       return store;

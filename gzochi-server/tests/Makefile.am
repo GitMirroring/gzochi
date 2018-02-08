@@ -341,7 +341,7 @@ test_oids_dataclient_LDADD = $(top_builddir)/src/libgzochid_la-oids.o \
 
 test_oids_storage_CFLAGS = -I$(top_srcdir)/src @GZOCHI_COMMON_CFLAGS@ \
 	@GLIB_CFLAGS@
-test_oids_storage_SOURCES = test-oids-storage.c
+test_oids_storage_SOURCES = mock-storage-engine.c test-oids-storage.c
 test_oids_storage_LDADD = $(top_builddir)/src/libgzochid_la-oids.o \
 	$(top_builddir)/src/libgzochid_la-oids-storage.o \
 	$(top_builddir)/src/libgzochid_la-storage-mem.o \
