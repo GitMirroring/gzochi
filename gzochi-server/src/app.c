@@ -199,17 +199,15 @@ needs_durable_storage (gzochid_storage_engine_interface *iface)
 }
 
 static void 
-initialize_data (gzochid_application_context *app_context, const char *work_dir,
+initialize_data (gzochid_application_context *app_context,
+		 gzochid_storage_engine_interface *iface, const char *work_dir,
 		 GzochidMetaClientContainer *metaclient_container)
 {
   char *data_dir = g_strconcat
     (work_dir, "/", app_context->descriptor->name, NULL);
-  char *oids_db = g_strconcat (data_dir, "/oids", NULL);
-  char *names_db = g_strconcat (data_dir, "/names", NULL);
-
-  gzochid_storage_context *storage_context = NULL;
-
-  if (needs_durable_storage (app_context->storage_engine_interface))
+  gzochid_oid_allocation_strategy *oid_strategy = NULL;  
+  
+  if (needs_durable_storage (iface))
     {
       if (!g_file_test (data_dir, G_FILE_TEST_EXISTS))
 	{
@@ -228,17 +226,35 @@ initialize_data (gzochid_application_context *app_context, const char *work_dir,
 	}
     }
   
-  storage_context = app_context->storage_engine_interface
-    ->initialize (data_dir);
-
-  if (storage_context == NULL)
+  /* If we're using the dataclient storage engine, we need to use the dataclient
+     oid allocation strategy. */
+  
+  if (iface == &gzochid_storage_engine_interface_dataclient)
     {
-      g_critical ("Unable to initialize storage. Exiting.");
-      exit (EXIT_FAILURE);
-    }
+      GzochidMetaClient *metaclient = NULL;
+      GzochidDataClient *dataclient = NULL;
 
-  if (app_context->storage_engine_interface ==
-      &gzochid_storage_engine_interface_dataclient)
+      g_object_get (metaclient_container, "metaclient", &metaclient, NULL);
+
+      assert (metaclient != NULL);
+      
+      /* Grab the metaclient's managed data client to inject into the oid
+	 strategy. */
+      
+      g_object_get (metaclient, "data-client", &dataclient, NULL);
+
+      oid_strategy = gzochid_dataclient_oid_strategy_new
+	(dataclient, app_context->descriptor->name);
+
+      g_object_unref (dataclient);
+      g_object_unref (metaclient);
+    }
+  else oid_strategy = gzochid_storage_oid_strategy_new (iface, data_dir);
+
+  app_context->store = gzochid_application_store_open
+    (iface, data_dir, oid_strategy);
+  
+  if (iface == &gzochid_storage_engine_interface_dataclient)
     {
       GzochidMetaClient *metaclient = NULL;
       GzochidDataClient *dataclient = NULL;
@@ -253,48 +269,13 @@ initialize_data (gzochid_application_context *app_context, const char *work_dir,
       g_object_get (metaclient, "data-client", &dataclient, NULL);
       
       gzochid_dataclient_storage_context_set_dataclient
-	(storage_context, dataclient);
+	(app_context->store->storage_context, dataclient);
       
       g_object_unref (dataclient);
       g_object_unref (metaclient);
     }
-  
-  app_context->storage_context = storage_context;
-  app_context->oids = app_context->storage_engine_interface->open 
-    (storage_context, oids_db, GZOCHID_STORAGE_CREATE);
-  app_context->names = app_context->storage_engine_interface->open 
-    (storage_context, names_db, GZOCHID_STORAGE_CREATE);
-
-  /* If we're using the dataclient storage engine, we need to use the dataclient
-     oid allocation strategy. */
-  
-  if (app_context->storage_engine_interface ==
-      &gzochid_storage_engine_interface_dataclient)
-    {
-      GzochidMetaClient *metaclient = NULL;
-      GzochidDataClient *dataclient = NULL;
-
-      g_object_get (metaclient_container, "metaclient", &metaclient, NULL);
-
-      assert (metaclient != NULL);
-      
-      /* Grab the metaclient's managed data client to inject into the oid
-	 strategy. */
-      
-      g_object_get (metaclient, "data-client", &dataclient, NULL);
-
-      app_context->oid_strategy = gzochid_dataclient_oid_strategy_new
-	(dataclient, app_context->descriptor->name);
-
-      g_object_unref (dataclient);
-      g_object_unref (metaclient);
-    }
-  else app_context->oid_strategy = gzochid_storage_oid_strategy_new
-	 (app_context->storage_engine_interface, data_dir);
-
+    
   free (data_dir);
-  free (oids_db);
-  free (names_db);
 }
 
 static void *
@@ -429,12 +410,11 @@ gzochid_application_context_init
 {
   context->authenticator = gzochid_auth_function_pass_thru;
   context->descriptor = g_object_ref (descriptor);
-  context->storage_engine_interface = iface;
   context->task_queue = g_object_ref (task_queue);
   context->tx_timeout = tx_timeout;
   
   initialize_auth (context, auth_plugin_registry);
-  initialize_data (context, work_dir, metaclient_container);
+  initialize_data (context, iface, work_dir, metaclient_container);
   initialize_load_paths (context);
   
   gzochid_event_attach (context->event_source, update_stats, context->stats);

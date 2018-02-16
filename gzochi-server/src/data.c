@@ -1,5 +1,5 @@
 /* data.c: Application data management routines for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "app-store.h"
 #include "data.h"
 #include "game.h"
 #include "gzochid-storage.h"
@@ -90,14 +91,15 @@ create_transaction_context (gzochid_application_context *app_context,
 {
   gzochid_data_transaction_context *tx_context = 
     calloc (1, sizeof (gzochid_data_transaction_context));
-
+  gzochid_application_store *store = app_context->store;
+  
   tx_context->context = app_context;
 
   if (timeout != NULL)
-    tx_context->transaction = app_context->storage_engine_interface
-      ->transaction_begin_timed (app_context->storage_context, *timeout);
-  else tx_context->transaction = app_context->storage_engine_interface
-	 ->transaction_begin (app_context->storage_context);
+    tx_context->transaction = store->iface->transaction_begin_timed
+      (store->storage_context, *timeout);
+  else tx_context->transaction = store->iface->transaction_begin
+	 (store->storage_context);
 
   tx_context->oids_to_references = g_hash_table_new_full 
     (g_int64_hash, g_int64_equal, g_free, NULL);
@@ -141,6 +143,7 @@ flush_reference (gzochid_data_managed_reference *reference,
   GByteArray *out = NULL;
   GError *err = NULL;
 
+  gzochid_application_store *store = context->context->store;
   guint64 encoded_oid = gzochid_util_encode_oid (reference->oid);
   
   switch (reference->state)
@@ -168,10 +171,9 @@ flush_reference (gzochid_data_managed_reference *reference,
 	  return FALSE;
 	}
 
-      context->context->storage_engine_interface->transaction_put
-	(context->transaction, context->context->oids,
-	 (char *) &encoded_oid, sizeof (guint64),
-	 (char *) out->data, out->len);
+      store->iface->transaction_put
+	(context->transaction, store->oids, (char *) &encoded_oid,
+	 sizeof (guint64), (char *) out->data, out->len);
 
       /* Need to cast `out->len' to `guint64' to support environments in which 
 	 `guint' is less than 64 bits. */
@@ -221,8 +223,7 @@ data_prepare (gpointer data)
   if (flush_failed)
     return FALSE;
 
-  context->context->storage_engine_interface
-    ->transaction_prepare (context->transaction);
+  context->context->store->iface->transaction_prepare (context->transaction);
 
   if (context->transaction->rollback)
     return FALSE;
@@ -257,8 +258,7 @@ data_commit (gpointer data)
 {
   gzochid_data_transaction_context *context = data;
 
-  context->context->storage_engine_interface
-    ->transaction_commit (context->transaction);
+  context->context->store->iface->transaction_commit (context->transaction);
 
   finalize_references (context);
   transaction_context_free (context);
@@ -275,8 +275,8 @@ data_rollback (gpointer data)
 
   if (context != NULL)
     {
-      context->context->storage_engine_interface
-	->transaction_rollback (context->transaction);
+      context->context->store->iface->transaction_rollback
+	(context->transaction);
 
       finalize_references (context);
       transaction_context_free (context);
@@ -302,9 +302,10 @@ reserve_oids (gzochid_application_context *context)
   else
     {
       GError *err = NULL;
+      gzochid_application_store *store = context->store;
       gzochid_data_oids_block new_block;
 
-      if (gzochid_oids_reserve_block (context->oid_strategy, &new_block, &err))
+      if (gzochid_oids_reserve_block (store->oid_strategy, &new_block, &err))
 	block_state = create_oid_block_state (&new_block);
       else
 	{
@@ -324,8 +325,9 @@ get_binding (gzochid_data_transaction_context *context, char *name,
 	     GError **err)
 {
   size_t oid_bytes_len = 0;
-  char *oid_bytes = context->context->storage_engine_interface->transaction_get 
-    (context->transaction, context->context->names, name, strlen (name) + 1, 
+  gzochid_application_store *store = context->context->store;
+  char *oid_bytes = store->iface->transaction_get 
+    (context->transaction, store->names, name, strlen (name) + 1,
      &oid_bytes_len);
 
   assert (oid_bytes == NULL || oid_bytes_len == sizeof (guint64));
@@ -365,9 +367,10 @@ set_binding (gzochid_data_transaction_context *context, char *name, guint64 oid,
 	     GError **err)
 {
   guint64 encoded_oid = gzochid_util_encode_oid (oid);
+  gzochid_application_store *store = context->context->store;
   
-  context->context->storage_engine_interface->transaction_put 
-    (context->transaction, context->context->names, name, strlen (name) + 1, 
+  store->iface->transaction_put 
+    (context->transaction, store->names, name, strlen (name) + 1, 
      (char *) &encoded_oid, sizeof (guint64));
 
   if (context->transaction->rollback)
@@ -437,6 +440,7 @@ create_new_reference (gzochid_application_context *context, void *ptr,
 {
   guint64 oid;
   GError *local_err = NULL;
+  gzochid_application_store *store = context->store;
   gzochid_data_transaction_context *tx_context = 
     gzochid_transaction_context (&data_participant);
     
@@ -467,9 +471,9 @@ create_new_reference (gzochid_application_context *context, void *ptr,
 
       encoded_oid = gzochid_util_encode_oid (reference->oid);
       
-      context->storage_engine_interface->transaction_get_for_update
-	(tx_context->transaction, tx_context->context->oids,
-	 (char *) &encoded_oid, sizeof (guint64), NULL);
+      store->iface->transaction_get_for_update
+	(tx_context->transaction, store->oids, (char *) &encoded_oid,
+	 sizeof (guint64), NULL);
 
       if (tx_context->transaction->rollback)	
 	{
@@ -551,6 +555,8 @@ dereference (gzochid_data_transaction_context *context,
   char *data = NULL; 
   GByteArray *in = NULL;
   guint64 encoded_oid;
+  gzochid_application_context *app_context = context->context;
+  gzochid_application_store *store = app_context->store;
   
   if (reference->obj != NULL
       || reference->state == GZOCHID_MANAGED_REFERENCE_STATE_REMOVED_EMPTY)
@@ -560,7 +566,7 @@ dereference (gzochid_data_transaction_context *context,
       if (for_update &&
 	  reference->state == GZOCHID_MANAGED_REFERENCE_STATE_NOT_MODIFIED)
 	gzochid_data_mark
-	  (context->context, reference->serialization, reference->obj, err);
+	  (app_context, reference->serialization, reference->obj, err);
       
       return;
     }
@@ -571,12 +577,11 @@ dereference (gzochid_data_transaction_context *context,
   encoded_oid = gzochid_util_encode_oid (reference->oid);
   
   if (for_update)
-    data = context->context->storage_engine_interface
-      ->transaction_get_for_update
-      (context->transaction, context->context->oids, (char *) &encoded_oid,
+    data = store->iface->transaction_get_for_update
+      (context->transaction, store->oids, (char *) &encoded_oid,
        sizeof (guint64), &data_len);
-  else data = context->context->storage_engine_interface->transaction_get
-	 (context->transaction, context->context->oids, (char *) &encoded_oid, 
+  else data = store->iface->transaction_get
+	 (context->transaction, store->oids, (char *) &encoded_oid, 
 	  sizeof (guint64), &data_len);
 
   if (context->transaction->rollback)
@@ -600,7 +605,7 @@ dereference (gzochid_data_transaction_context *context,
 	 size on 32-bit platforms. */
       
       gzochid_event_dispatch
-	(context->context->event_source,
+	(app_context->event_source,
 	 g_object_new (GZOCHID_TYPE_DATA_EVENT,
 		       "type", BYTES_READ, "bytes", (guint64) data_len, NULL));
       
@@ -609,7 +614,7 @@ dereference (gzochid_data_transaction_context *context,
       free (data);
 
       reference->obj = reference->serialization->deserializer 
-	(context->context, in, &local_err);
+	(app_context, in, &local_err);
 
       if (local_err != NULL)
 	g_propagate_error (err, local_err);	  
@@ -634,7 +639,8 @@ remove_object (gzochid_data_transaction_context *context, guint64 oid,
 	       GError **err)
 {
   int ret = 0;
-
+  gzochid_application_store *store = context->context->store;
+  
   /* The transaction is presumed to have already been joined at this point. */
   
   gzochid_data_transaction_context *tx_context =
@@ -643,8 +649,8 @@ remove_object (gzochid_data_transaction_context *context, guint64 oid,
   guint64 encoded_oid = gzochid_util_encode_oid (oid);
   
   g_debug ("Removing reference '%" G_GUINT64_FORMAT "'.", oid);
-  ret = context->context->storage_engine_interface->transaction_delete 
-    (context->transaction, context->context->oids, (char *) &encoded_oid, 
+  ret = store->iface->transaction_delete 
+    (context->transaction, store->oids, (char *) &encoded_oid,
      sizeof (guint64));
 
   if (ret == GZOCHID_STORAGE_ENOTFOUND)
@@ -767,6 +773,7 @@ gzochid_data_next_binding_oid (gzochid_application_context *context, char *key,
 {
   char *next_key = NULL;
   GError *local_err = NULL;
+  gzochid_application_store *store = context->store;
   gzochid_data_transaction_context *tx_context = 
     join_transaction (context, &local_err);
 
@@ -776,9 +783,8 @@ gzochid_data_next_binding_oid (gzochid_application_context *context, char *key,
       return NULL;
     }
 
-  next_key = context->storage_engine_interface->transaction_next_key 
-    (tx_context->transaction, tx_context->context->names, key, 
-     strlen (key) + 1, NULL);
+  next_key = store->iface->transaction_next_key 
+    (tx_context->transaction, store->names, key, strlen (key) + 1, NULL);
   if (tx_context->transaction->rollback)
     gzochid_transaction_mark_for_rollback 
       (&data_participant, tx_context->transaction->should_retry);
@@ -829,6 +835,7 @@ gzochid_data_remove_binding (gzochid_application_context *context, char *name,
 {
   int ret = 0;
   GError *local_err = NULL;
+  gzochid_application_store *store = context->store;
   gzochid_data_transaction_context *tx_context = 
     join_transaction (context, &local_err);
 
@@ -838,9 +845,8 @@ gzochid_data_remove_binding (gzochid_application_context *context, char *name,
       return;
     }
 
-  ret = context->storage_engine_interface->transaction_delete 
-    (tx_context->transaction, tx_context->context->names, name, 
-     strlen (name) + 1);
+  ret = store->iface->transaction_delete 
+    (tx_context->transaction, store->names, name, strlen (name) + 1);
 
   if (ret == GZOCHID_STORAGE_ENOTFOUND)
     g_set_error (err, GZOCHID_DATA_ERROR, GZOCHID_DATA_ERROR_NOT_FOUND, 
@@ -983,14 +989,15 @@ gzochid_data_mark (gzochid_application_context *context,
     {
       char *data = NULL;
       guint64 encoded_oid = gzochid_util_encode_oid (reference->oid);
+      gzochid_application_store *store = context->store;
       
       reference->state = GZOCHID_MANAGED_REFERENCE_STATE_MODIFIED;
       g_debug ("Marking reference '%" G_GUINT64_FORMAT "' for update.",
 	       reference->oid);
 
-      data = context->storage_engine_interface->transaction_get_for_update
-	(tx_context->transaction, tx_context->context->oids,
-	 (char *) &encoded_oid, sizeof (guint64), NULL);
+      data = store->iface->transaction_get_for_update
+	(tx_context->transaction, store->oids, (char *) &encoded_oid,
+	 sizeof (guint64), NULL);
    
       if (tx_context->transaction->rollback)
 	{

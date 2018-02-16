@@ -1,5 +1,5 @@
 /* httpd-app.c: Handler implementations for the gzochid admin web console
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "app-store.h"
 #include "config.h"
 #include "event.h"
 #include "event-app.h"
@@ -512,12 +513,12 @@ list_oids (const GMatchInfo *match_info, gzochid_http_response_sink *sink,
   GString *response_str = g_string_new (NULL);
   
   size_t klen = 0;
-  gzochid_storage_transaction *tx = app_context->storage_engine_interface
-    ->transaction_begin (app_context->storage_context);
-  char *k = app_context->storage_engine_interface
-    ->transaction_first_key (tx, app_context->oids, &klen);
+  gzochid_application_store *store = app_context->store;
+  gzochid_storage_transaction *tx = store->iface->transaction_begin
+    (store->storage_context);
+  char *k = store->iface->transaction_first_key (tx, store->oids, &klen);
 
-  app_context->storage_engine_interface->transaction_rollback (tx);
+  store->iface->transaction_rollback (tx);
 
   assert (klen == sizeof (guint64));  
 
@@ -543,11 +544,10 @@ list_oids (const GMatchInfo *match_info, gzochid_http_response_sink *sink,
 	 gzochid_util_decode_oid (encoded_oid));
       g_string_append (response_str, "</a></li>\n");
 
-      tx = app_context->storage_engine_interface
-	->transaction_begin (app_context->storage_context);      
-      next_k = app_context->storage_engine_interface->transaction_next_key
-	(tx, app_context->oids, k, klen, &klen);
-      app_context->storage_engine_interface->transaction_rollback (tx);
+      tx = store->iface->transaction_begin (store->storage_context);      
+      next_k = store->iface->transaction_next_key
+	(tx, store->oids, k, klen, &klen);
+      store->iface->transaction_rollback (tx);
       
       free (k);
       k = next_k;
@@ -569,13 +569,14 @@ render_oid (const GMatchInfo *match_info, gzochid_http_response_sink *sink,
   size_t data_length = 0;
   char *oid_str = g_match_info_fetch (match_info, 1);
   gzochid_application_context *app_context = request_context;
-  gzochid_storage_transaction *tx = app_context->storage_engine_interface
-    ->transaction_begin (app_context->storage_context);
+  gzochid_application_store *store = app_context->store;
+  gzochid_storage_transaction *tx = store->iface->transaction_begin
+    (store->storage_context);
   guint64 oid = gzochid_util_encode_oid (g_ascii_strtoull (oid_str, NULL, 16)); 
-  char *data = app_context->storage_engine_interface->transaction_get
-    (tx, app_context->oids, (char *) &oid, sizeof (guint64), &data_length);
+  char *data = store->iface->transaction_get
+    (tx, store->oids, (char *) &oid, sizeof (guint64), &data_length);
   
-  app_context->storage_engine_interface->transaction_rollback (tx);
+  store->iface->transaction_rollback (tx);
   
   free (oid_str);
 
@@ -608,12 +609,12 @@ list_names (const GMatchInfo *match_info, gzochid_http_response_sink *sink,
   
   size_t klen = 0;
   gzochid_application_context *app_context = request_context;
-  gzochid_storage_transaction *tx = app_context->storage_engine_interface
-    ->transaction_begin (app_context->storage_context);
-  char *k = app_context->storage_engine_interface
-    ->transaction_first_key (tx, app_context->names, &klen);
+  gzochid_application_store *store = app_context->store;
+  gzochid_storage_transaction *tx = store->iface->transaction_begin
+    (store->storage_context);
+  char *k = store->iface->transaction_first_key (tx, store->names, &klen);
 
-  app_context->storage_engine_interface->transaction_rollback (tx);
+  store->iface->transaction_rollback (tx);
 
   append_header (response_str);
   g_string_append_printf 
@@ -628,11 +629,10 @@ list_names (const GMatchInfo *match_info, gzochid_http_response_sink *sink,
       g_string_append_len (response_str, k, klen);
       g_string_append (response_str, "</li>\n");
 
-      tx = app_context->storage_engine_interface
-	->transaction_begin (app_context->storage_context);      
-      next_k = app_context->storage_engine_interface->transaction_next_key
-	(tx, app_context->names, k, klen, &klen);
-      app_context->storage_engine_interface->transaction_rollback (tx);
+      tx = store->iface->transaction_begin (store->storage_context);      
+      next_k = store->iface->transaction_next_key
+	(tx, store->names, k, klen, &klen);
+      store->iface->transaction_rollback (tx);
       
       free (k);
       k = next_k;
@@ -641,8 +641,7 @@ list_names (const GMatchInfo *match_info, gzochid_http_response_sink *sink,
   g_string_append (response_str, "    </ul>\n");
   append_footer (response_str);
 
-  gzochid_http_write_response
-    (sink, 200, response_str->str, response_str->len);
+  gzochid_http_write_response (sink, 200, response_str->str, response_str->len);
 
   g_string_free (response_str, TRUE);
 }

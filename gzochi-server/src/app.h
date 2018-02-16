@@ -20,6 +20,7 @@
 
 #include <glib.h>
 
+#include "app-store.h"
 #include "auth_int.h"
 #include "descriptor.h"
 #include "event.h"
@@ -50,14 +51,8 @@ struct _gzochid_application_context
   GList *free_oid_blocks;
   GMutex free_oids_lock;
 
-  gzochid_storage_engine_interface *storage_engine_interface;
+  gzochid_application_store *store;
   
-  gzochid_storage_context *storage_context;
-  gzochid_storage_store *oids;
-  gzochid_storage_store *names;
-
-  gzochid_oid_allocation_strategy *oid_strategy;
-
   GzochidTaskQueue *task_queue;
   struct timeval tx_timeout;
   

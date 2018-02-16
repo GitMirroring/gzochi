@@ -1,5 +1,5 @@
 /* test-scheme-task.c: Test routines for scheme-task.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -22,6 +22,7 @@
 #include <stdlib.h>
 
 #include "app.h"
+#include "app-store.h"
 #include "app-task.h"
 #include "config.h"
 #include "descriptor.h"
@@ -84,20 +85,10 @@ test_scheme_task_fixture_setup (struct test_scheme_task_fixture *fixture,
     (fixture->resolution_context, GZOCHID_TYPE_GAME_SERVER, NULL);
   
   fixture->storage_interface = &gzochid_storage_engine_interface_mem;
+  fixture->app_context->store = gzochid_application_store_open
+    (fixture->storage_interface, "/tmp",
+     gzochid_storage_oid_strategy_new (fixture->storage_interface, "/tmp"));
   
-  fixture->app_context->storage_engine_interface = fixture->storage_interface;
-  fixture->app_context->storage_context =
-    fixture->storage_interface->initialize ("/tmp");
-  fixture->app_context->oids = fixture->storage_interface->open
-    (fixture->app_context->storage_context, "/tmp/oids",
-     GZOCHID_STORAGE_CREATE);
-  fixture->app_context->names = fixture->storage_interface->open
-    (fixture->app_context->storage_context, "/tmp/names",
-     GZOCHID_STORAGE_CREATE);
-
-  fixture->app_context->oid_strategy = gzochid_storage_oid_strategy_new
-    (fixture->storage_interface, "/tmp");
-
   g_key_file_unref (key_file);
   g_object_unref (configuration);
 }
@@ -109,12 +100,9 @@ test_scheme_task_fixture_teardown (struct test_scheme_task_fixture *fixture,
   g_object_unref (fixture->app_context->descriptor);
   gzochid_auth_identity_cache_destroy (fixture->app_context->identity_cache);
 
-  fixture->storage_interface->close_store (fixture->app_context->oids);
-  fixture->storage_interface->close_store (fixture->app_context->names);
-  fixture->storage_interface->close_context
-    (fixture->app_context->storage_context);
-
-  gzochid_oid_allocation_strategy_free (fixture->app_context->oid_strategy);
+  gzochid_oid_allocation_strategy_free
+    (fixture->app_context->store->oid_strategy);
+  gzochid_application_store_close (fixture->app_context->store);
 
   g_object_unref (fixture->game_server);
   g_object_unref (fixture->resolution_context);
@@ -130,15 +118,15 @@ persist_client_session (struct test_scheme_task_fixture *fixture,
   GByteArray *out = g_byte_array_new ();
 
   gzochid_storage_transaction *tx = fixture->storage_interface
-    ->transaction_begin (fixture->app_context->storage_context);
+    ->transaction_begin (fixture->app_context->store->storage_context);
   
   gzochid_client_session_serialization.serializer 
     (fixture->app_context, session, out, NULL);
   
   fixture->storage_interface->transaction_put
-    (tx, fixture->app_context->oids, "1", 2, out->data, out->len);
+    (tx, fixture->app_context->store->oids, "1", 2, out->data, out->len);
   fixture->storage_interface->transaction_put
-    (tx, fixture->app_context->names, "s.session.1", 12, "1", 2);
+    (tx, fixture->app_context->store->names, "s.session.1", 12, "1", 2);
 
   fixture->storage_interface->transaction_prepare (tx);
   fixture->storage_interface->transaction_commit (tx);
@@ -172,12 +160,11 @@ test_disconnected_worker_no_handler (struct test_scheme_task_fixture *fixture,
     (test_disconnected_worker_no_handler_inner, fixture);
 
   tx = fixture->storage_interface->transaction_begin
-    (fixture->app_context->storage_context);
+    (fixture->app_context->store->storage_context);
 
-  g_assert
-    (fixture->storage_interface->transaction_get
-     (tx, fixture->app_context->oids, (char *) &one, sizeof (guint64), NULL) ==
-     NULL);
+  g_assert (fixture->storage_interface->transaction_get
+	    (tx, fixture->app_context->store->oids, (char *) &one,
+	     sizeof (guint64), NULL) == NULL);
 
   fixture->storage_interface->transaction_rollback (tx);
 

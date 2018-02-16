@@ -20,6 +20,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "app.h"
+#include "app-store.h"
 #include "data.h"
 #include "game.h"
 #include "io.h"
@@ -92,42 +94,28 @@ fetch_reference (gpointer data)
   gzochid_data_dereference (ref, NULL);
 }
 
-static void 
-application_context_init_inner (gzochid_application_context *context)
-{
-  context->storage_engine_interface = &gzochid_storage_engine_interface_mem;
-  context->storage_context = 
-    gzochid_storage_engine_interface_mem.initialize ("/dev/null");
-  context->oids = gzochid_storage_engine_interface_mem.open 
-    (context->storage_context, "/dev/null", 0);
-  context->names = gzochid_storage_engine_interface_mem.open 
-    (context->storage_context, "/dev/null", 0);
-}
-
 static void
 application_context_init_full (gzochid_application_context *context,
 			       gzochid_oid_allocation_strategy *strategy)
 {
-  application_context_init_inner (context);
-  context->oid_strategy = strategy;
+  context->store = gzochid_application_store_open
+    (&gzochid_storage_engine_interface_mem, "/dev/null", strategy);
 }
 
 static void 
 application_context_init (gzochid_application_context *context)
 {
-  application_context_init_inner (context);
-  context->oid_strategy = gzochid_storage_oid_strategy_new
-    (context->storage_engine_interface, "/dev/null");
+  context->store = gzochid_application_store_open
+    (&gzochid_storage_engine_interface_mem, "/dev/null",
+     gzochid_storage_oid_strategy_new
+     (&gzochid_storage_engine_interface_mem, "/dev/null"));
 }
 
 static void
 application_context_shutdown (gzochid_application_context *context)
-{ 
-  gzochid_storage_engine_interface_mem.close_store (context->oids);
-  gzochid_storage_engine_interface_mem.close_store (context->names);
-  gzochid_storage_engine_interface_mem.close_context (context->storage_context);
-
-  gzochid_oid_allocation_strategy_free (context->oid_strategy);
+{
+  gzochid_oid_allocation_strategy_free (context->store->oid_strategy);
+  gzochid_application_store_close (context->store);
 }
 
 static void
@@ -147,12 +135,12 @@ static void
 test_data_reference_by_ptr_success ()
 {
   gzochid_application_context *context = gzochid_application_context_new ();
-  gzochid_storage_transaction *tx = NULL;
+  gzochid_storage_transaction *tx = NULL;  
 
   application_context_init (context);
 
   tx = gzochid_storage_engine_interface_mem.transaction_begin
-    (context->storage_context);
+    (context->store->storage_context);
   
   gzochid_transaction_execute
     (data_reference_by_ptr_success_inner, context);
@@ -189,7 +177,7 @@ test_data_reference_by_ptr_failure_oids ()
     (context, gzochid_oid_allocation_strategy_new (allocate_fail, NULL, NULL));
 
   tx = gzochid_storage_engine_interface_mem.transaction_begin
-    (context->storage_context);
+    (context->store->storage_context);
   
   gzochid_transaction_execute
     (data_reference_by_ptr_failure_oids_inner, context);
@@ -210,10 +198,10 @@ test_data_reference_finalize ()
   reset_serialization_state ();
 
   tx = gzochid_storage_engine_interface_mem.transaction_begin
-    (context->storage_context);
+    (context->store->storage_context);
 
   gzochid_storage_engine_interface_mem.transaction_put 
-    (tx, context->oids, (char *) &zero, sizeof (guint64), "foo", 4);
+    (tx, context->store->oids, (char *) &zero, sizeof (guint64), "foo", 4);
 
   gzochid_storage_engine_interface_mem.transaction_prepare (tx);  
   gzochid_storage_engine_interface_mem.transaction_commit (tx);  

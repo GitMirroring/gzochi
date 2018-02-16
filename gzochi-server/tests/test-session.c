@@ -25,11 +25,14 @@
 #include <stdlib.h>
 
 #include "app.h"
+#include "app-store.h"
 #include "config.h"
 #include "data.h"
 #include "guile.h"
 #include "meta-protocol.h"
 #include "metaclient.h"
+#include "oids.h"
+#include "oids-storage.h"
 #include "resolver.h"
 #include "scheme.h"
 #include "scheme-task.h"
@@ -86,13 +89,10 @@ application_context_init (gzochid_application_context *context)
     (GZOCHID_TYPE_APPLICATION_DESCRIPTOR, NULL);
   context->descriptor->name = strdup ("test");
   
-  context->storage_engine_interface = &gzochid_storage_engine_interface_mem;
-  context->storage_context = 
-    gzochid_storage_engine_interface_mem.initialize ("/dev/null");
-  context->oids = gzochid_storage_engine_interface_mem.open 
-    (context->storage_context, "/dev/null", 0);
-  context->names = gzochid_storage_engine_interface_mem.open 
-    (context->storage_context, "/dev/null", 0);
+  context->store = gzochid_application_store_open
+    (&gzochid_storage_engine_interface_mem, "/dev/null",
+     gzochid_storage_oid_strategy_new
+     (&gzochid_storage_engine_interface_mem, "/dev/null"));
 
   context->identity_cache = gzochid_auth_identity_cache_new ();
 }
@@ -104,11 +104,9 @@ application_context_clear (gzochid_application_context *context)
 
   if (context->metaclient != NULL)
     g_object_unref (context->metaclient);
-  
-  gzochid_storage_engine_interface_mem.close_store (context->oids);
-  gzochid_storage_engine_interface_mem.close_store (context->names);
 
-  gzochid_storage_engine_interface_mem.close_context (context->storage_context);
+  gzochid_oid_allocation_strategy_free (context->store->oid_strategy);
+  gzochid_application_store_close (context->store);
 
   gzochid_auth_identity_cache_destroy (context->identity_cache);
 }
@@ -128,9 +126,9 @@ persist_callback (gzochid_application_context *context,
     (context, scm_callback, callback_str, &err);
 
   tx = gzochid_storage_engine_interface_mem.transaction_begin
-    (context->storage_context);
+    (context->store->storage_context);
   gzochid_storage_engine_interface_mem.transaction_put
-    (tx, context->oids, (char *) &encoded_oid, sizeof (guint64),
+    (tx, context->store->oids, (char *) &encoded_oid, sizeof (guint64),
      (char *) callback_str->data, callback_str->len);
   gzochid_storage_engine_interface_mem.transaction_prepare (tx);
   gzochid_storage_engine_interface_mem.transaction_commit (tx);
@@ -187,16 +185,16 @@ create_session (gzochid_application_context *context,
     (context, session, serialized_session, NULL);
 
   tx = gzochid_storage_engine_interface_mem.transaction_begin
-    (context->storage_context);
+    (context->store->storage_context);
 
   gzochid_storage_engine_interface_mem.transaction_put
-    (tx, context->oids, (char *) &encoded_session_oid, sizeof (guint64),
+    (tx, context->store->oids, (char *) &encoded_session_oid, sizeof (guint64),
      (char *) serialized_session->data, serialized_session->len);
 
   g_string_append_printf (binding, "%" G_GUINT64_FORMAT, session_oid);
   
   gzochid_storage_engine_interface_mem.transaction_put
-    (tx, context->names, binding->str, 12, (char *) &encoded_session_oid,
+    (tx, context->store->names, binding->str, 12, (char *) &encoded_session_oid,
      sizeof (guint64));
 
   gzochid_storage_engine_interface_mem.transaction_prepare (tx);

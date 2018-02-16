@@ -202,6 +202,7 @@ test_dataserver_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ \
 	@GZOCHI_COMMON_CFLAGS@
 test_dataserver_SOURCES = test-dataserver.c
 test_dataserver_LDADD = $(top_builddir)/src/libgzochi_metad_la-dataserver.o \
+	$(top_builddir)/src/libgzochid_la-app-store.o \
 	$(top_builddir)/src/libgzochid_la-config.o \
 	$(top_builddir)/src/libgzochid_la-data-protocol.o \
 	$(top_builddir)/src/libgzochid_la-itree.o \

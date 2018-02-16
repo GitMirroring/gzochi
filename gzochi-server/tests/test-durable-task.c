@@ -19,6 +19,7 @@
 #include <stdlib.h>
 
 #include "app.h"
+#include "app-store.h"
 #include "app-task.h"
 #include "config.h"
 #include "data.h"
@@ -45,29 +46,19 @@ typedef struct _test_context test_context;
 static void 
 application_context_init (gzochid_application_context *context)
 {
-  context->storage_engine_interface = &gzochid_storage_engine_interface_mem;
-  context->storage_context = 
-    gzochid_storage_engine_interface_mem.initialize ("/dev/null");
-  context->oids = gzochid_storage_engine_interface_mem.open 
-    (context->storage_context, "/dev/null", 0);
-  context->names = gzochid_storage_engine_interface_mem.open 
-    (context->storage_context, "/dev/null", 0);
-
-  context->oid_strategy = gzochid_storage_oid_strategy_new
-    (context->storage_engine_interface, "/dev/null");
-
+  context->store = gzochid_application_store_open
+    (&gzochid_storage_engine_interface_mem, "/dev/null",
+     gzochid_storage_oid_strategy_new
+     (&gzochid_storage_engine_interface_mem, "/dev/null"));
+						   
   context->identity_cache = gzochid_auth_identity_cache_new ();
 }
 
 static void
 application_context_clear (gzochid_application_context *context)
 {
-  gzochid_storage_engine_interface_mem.close_store (context->oids);
-  gzochid_storage_engine_interface_mem.close_store (context->names);
-
-  gzochid_storage_engine_interface_mem.close_context (context->storage_context);
-  
-  gzochid_oid_allocation_strategy_free (context->oid_strategy);
+  gzochid_oid_allocation_strategy_free (context->store->oid_strategy);
+  gzochid_application_store_close (context->store);
   
   gzochid_auth_identity_cache_destroy (context->identity_cache);
 }

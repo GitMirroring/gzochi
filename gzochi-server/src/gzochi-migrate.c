@@ -29,6 +29,7 @@
 #include <sys/time.h>
 
 #include "app.h"
+#include "app-store.h"
 #include "config.h"
 #include "data.h"
 #include "descriptor.h"
@@ -440,9 +441,13 @@ create_migration (gzochid_application_context *context,
   m->explicit_rollback = FALSE;
   m->quiet = quiet;
   m->pending_oids = g_queue_new ();
+
+  m->num_visited = 0;
+  m->num_transformed = 0;
+  m->num_removed = 0;
   
-  m->visited_oids = create_oid_scratch_storage 
-    (context->storage_engine_interface, scratch_dir);
+  m->visited_oids = create_oid_scratch_storage
+    (context->store->iface, scratch_dir);
   m->visited_oids_path = scratch_dir;
 
   m->callback = resolve_or_die (md->callback_module, md->callback_name);
@@ -475,8 +480,8 @@ create_migration (gzochid_application_context *context,
 static void 
 cleanup_application_context (gzochid_application_context *context)
 {
-  context->storage_engine_interface->close_store (context->names);
-  context->storage_engine_interface->close_store (context->oids);
+  context->store->iface->close_store (context->store->names);
+  context->store->iface->close_store (context->store->oids);
 
   gzochid_application_context_free (context);
 }
@@ -485,8 +490,7 @@ static void
 cleanup_migration (struct migration *m)
 {
   cleanup_oids_scratch_storage 
-    (m->context->storage_engine_interface, m->visited_oids,
-     m->visited_oids_path);
+    (m->context->store->iface, m->visited_oids, m->visited_oids_path);
   cleanup_application_context (m->context);
 
   free (m->visited_oids_path);
@@ -507,7 +511,7 @@ open_store (gzochid_application_context *context, char *path, char *db)
 {
   gchar *filename = g_strconcat (path, "/", db, NULL);
   gzochid_storage_store *store = gzochid_tool_open_store 
-    (context->storage_engine_interface, context->storage_context, filename);
+    (context->store->iface, context->store->storage_context, filename);
 
   g_free (filename);
   return store;
@@ -593,18 +597,19 @@ create_application_context (char *path, char *app)
 
   storage_engine = gzochid_tool_probe_storage_engine (config, engine_name);
 
-  context->storage_engine_interface = storage_engine->interface;
-  context->storage_context = context->storage_engine_interface
+  context->store = calloc (1, sizeof (gzochid_application_store));
+  context->store->iface = storage_engine->interface;
+  context->store->storage_context = context->store->iface
     ->initialize (data_dir);
 
-  if (context->storage_context == NULL)
+  if (context->store->storage_context == NULL)
     {
       fprintf (stderr, "Failed to initialize store in %s", data_dir);
       exit (EXIT_FAILURE);
     }
 
-  context->names = open_store (context, data_dir, "names");
-  context->oids = open_store (context, data_dir, "oids");
+  context->store->names = open_store (context, data_dir, "names");
+  context->store->oids = open_store (context, data_dir, "oids");
 
   free (work_dir);
   free (data_dir);
@@ -755,15 +760,15 @@ migrate_object (struct migration *m, guint64 oid)
   args[0] = m;
   args[1] = &oid;
 
-  gzochid_storage_transaction *tx = m->context->storage_engine_interface
-    ->transaction_begin (m->context->storage_context);
+  gzochid_storage_transaction *tx = m->context->store->iface
+    ->transaction_begin (m->context->store->storage_context);
   guint64 encoded_oid = gzochid_util_encode_oid (oid);
-  char *val = m->context->storage_engine_interface->transaction_get
+  char *val = m->context->store->iface->transaction_get
     (tx, m->visited_oids, (char *) &encoded_oid, sizeof (guint64), NULL);
       
   if (val == NULL)
     {
-      m->context->storage_engine_interface->transaction_put
+      m->context->store->iface->transaction_put
 	(tx, m->visited_oids, (char *) &encoded_oid, sizeof (guint64), "", 1);
       if (gzochid_transaction_execute (migrate_object_tx, args) 
 	  != GZOCHID_TRANSACTION_SUCCESS && !m->explicit_rollback)
@@ -774,8 +779,8 @@ migrate_object (struct migration *m, guint64 oid)
     }
   else free (val);
 
-  m->context->storage_engine_interface->transaction_prepare (tx);
-  m->context->storage_engine_interface->transaction_commit (tx);
+  m->context->store->iface->transaction_prepare (tx);
+  m->context->store->iface->transaction_commit (tx);
 }
 
 struct datum
@@ -788,17 +793,17 @@ static struct datum
 next_key (struct migration *m, struct datum last_key)
 {
   struct datum key = { NULL, 0 };
-  gzochid_storage_transaction *tx = m->context->storage_engine_interface
-    ->transaction_begin (m->context->storage_context);
+  gzochid_storage_transaction *tx = m->context->store->iface->transaction_begin
+    (m->context->store->storage_context);
   
   if (last_key.data == NULL)
-    key.data = m->context->storage_engine_interface
-      ->transaction_next_key (tx, m->context->names, "o.", 2, &key.data_len);
-  else key.data = m->context->storage_engine_interface
-	 ->transaction_next_key (tx, m->context->names, last_key.data,
+    key.data = m->context->store->iface->transaction_next_key
+      (tx, m->context->store->names, "o.", 2, &key.data_len);
+  else key.data = m->context->store->iface
+	 ->transaction_next_key (tx, m->context->store->names, last_key.data,
 				 last_key.data_len, &key.data_len);
 
-  m->context->storage_engine_interface->transaction_rollback (tx);
+  m->context->store->iface->transaction_rollback (tx);
   
   if (key.data != NULL && strncmp ("o.", key.data, 2) != 0)
     {
@@ -832,15 +837,16 @@ run_migration (struct migration *m)
 	  else
 	    {
 	      gzochid_storage_transaction *tx =
-		m->context->storage_engine_interface->transaction_begin
-		(m->context->storage_context);
+		m->context->store->iface->transaction_begin
+		(m->context->store->storage_context);
 
 	      size_t oid_len = 0;
 	      char *oid_bytes = NULL;
 	      guint64 encoded_oid = 0;
 	      
-	      oid_bytes = m->context->storage_engine_interface->transaction_get 
-		(tx, m->context->names, key.data, key.data_len, &oid_len);
+	      oid_bytes = m->context->store->iface->transaction_get 
+		(tx, m->context->store->names, key.data, key.data_len,
+		 &oid_len);
 
 	      assert (oid_len == sizeof (guint64));
 
@@ -849,7 +855,7 @@ run_migration (struct migration *m)
 	      oid = malloc (sizeof (guint64));
 	      *oid = gzochid_util_decode_oid (encoded_oid);
 	      
-	      m->context->storage_engine_interface->transaction_rollback (tx);
+	      m->context->store->iface->transaction_rollback (tx);
 	    }
 	}
       
