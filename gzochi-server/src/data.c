@@ -37,21 +37,18 @@
 #endif /* G_LOG_DOMAIN */
 #define G_LOG_DOMAIN "gzochid.data"
 
-struct _gzochid_data_oid_block_state
-{
-  guint64 first;
-  guint64 next;
-  guint64 last;  
-};
-
-typedef struct _gzochid_data_oid_block_state gzochid_data_oid_block_state;
-
 struct _gzochid_data_transaction_context
 {
   gzochid_application_context *context;
 
-  gzochid_data_oid_block_state *free_oids;
-  GList *used_oid_blocks;
+  /* The next available oid for objects created by this transaction. */
+
+  guint64 next_oid; 
+
+  /* The last oid that can be assigned by this transaction before allocating a
+     fresh block of oids. */
+
+  guint64 last_oid; 
 
   gzochid_storage_transaction *transaction;
 
@@ -109,27 +106,9 @@ create_transaction_context (gzochid_application_context *app_context,
   return tx_context;
 }
 
-static gzochid_data_oid_block_state *
-create_oid_block_state (gzochid_data_oids_block *block)
-{
-  gzochid_data_oid_block_state *block_state =
-    malloc (sizeof (gzochid_data_oid_block_state));
-
-  block_state->first = block->block_start;
-  block_state->next = block->block_start;
-  block_state->last = block_state->first + block->block_size - 1;
-  
-  return block_state;
-}
-
 static void 
 transaction_context_free (gzochid_data_transaction_context *context)
-{  
-  if (context->free_oids != NULL)
-    free (context->free_oids);
-
-  g_list_free_full (context->used_oid_blocks, free);
-
+{
   g_hash_table_destroy (context->oids_to_references);
   g_hash_table_destroy (context->ptrs_to_references);
 
@@ -286,40 +265,6 @@ data_rollback (gpointer data)
 static gzochid_transaction_participant data_participant = 
   { "data", data_prepare, data_commit, data_rollback };
 
-static gzochid_data_oid_block_state *
-reserve_oids (gzochid_application_context *context)
-{
-  gzochid_data_oid_block_state *block_state = NULL;
-  
-  g_mutex_lock (&context->free_oids_lock);
-  
-  if (g_list_length (context->free_oid_blocks) > 0)
-    {
-      block_state = context->free_oid_blocks->data;
-      context->free_oid_blocks = g_list_remove_link 
-	(context->free_oid_blocks, context->free_oid_blocks);
-    }
-  else
-    {
-      GError *err = NULL;
-      gzochid_application_store *store = context->store;
-      gzochid_data_oids_block new_block;
-
-      if (gzochid_oids_reserve_block (store->oid_strategy, &new_block, &err))
-	block_state = create_oid_block_state (&new_block);
-      else
-	{
-	  g_debug ("Failed to reserve oids: %s", err->message);
-	  gzochid_transaction_mark_for_rollback
-	    (&data_participant, err->code == GZOCHID_OIDS_ERROR_TRANSACTION);
-	  g_error_free (err);
-	}
-    }
-
-  g_mutex_unlock (&context->free_oids_lock);
-  return block_state;
-}
-
 static guint64
 get_binding (gzochid_data_transaction_context *context, char *name,
 	     GError **err)
@@ -402,27 +347,20 @@ static gboolean
 next_object_id (gzochid_data_transaction_context *context, guint64 *oid,
 		GError **err)
 {
-  if (context->free_oids == NULL)
-    context->free_oids = reserve_oids (context->context);
-
-  if (context->free_oids == NULL)
-    {
-      g_set_error
-	(err, GZOCHID_DATA_ERROR, GZOCHID_DATA_ERROR_TRANSACTION,
-	 "Failed to compute next object id.");
-      return FALSE;
-    }
+  gboolean first_allocation = context->next_oid == 0 && context->last_oid == 0;
+  gboolean needs_more_oids = context->next_oid > context->last_oid;
   
-  *oid = context->free_oids->next;
-  context->free_oids->next += 1;
-
-  if (context->free_oids->next > context->free_oids->last)
+  if (first_allocation || needs_more_oids)
     {
-      context->used_oid_blocks = g_list_append 
-	(context->used_oid_blocks, context->free_oids);
-      context->free_oids = reserve_oids (context->context);
+      gzochid_data_oids_block block;
 
-      if (context->free_oids == NULL)
+      if (gzochid_oids_reserve_block
+	  (context->context->store->oid_strategy, &block, NULL))
+	{
+	  context->next_oid = block.block_start;
+	  context->last_oid = block.block_start + block.block_size - 1;
+	}
+      else
 	{
 	  g_set_error
 	    (err, GZOCHID_DATA_ERROR, GZOCHID_DATA_ERROR_TRANSACTION,
@@ -430,6 +368,8 @@ next_object_id (gzochid_data_transaction_context *context, guint64 *oid,
 	  return FALSE;
 	}
     }
+  
+  *oid = context->next_oid++;
 
   return TRUE;
 }

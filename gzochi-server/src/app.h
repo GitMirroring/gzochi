@@ -27,7 +27,6 @@
 #include "gzochid-auth.h"
 #include "gzochid-storage.h"
 #include "metaclient.h"
-#include "oids.h"
 #include "schedule.h"
 #include "stats.h"
 #include "tx.h"
@@ -48,9 +47,6 @@ struct _gzochid_application_context
 
   gzochid_auth_identity_cache *identity_cache;
   
-  GList *free_oid_blocks;
-  GMutex free_oids_lock;
-
   gzochid_application_store *store;
   
   GzochidTaskQueue *task_queue;

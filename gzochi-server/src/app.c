@@ -51,7 +51,6 @@ gzochid_application_context_new (void)
   context->clients_to_oids = g_hash_table_new_full
     (g_direct_hash, g_direct_equal, NULL, g_free);
 
-  g_mutex_init (&context->free_oids_lock);
   g_mutex_init (&context->client_mapping_lock);
 
   context->channel_oids_to_local_session_oids = g_hash_table_new_full
@@ -70,9 +69,6 @@ gzochid_application_context_free (gzochid_application_context *app_context)
   g_hash_table_destroy (app_context->oids_to_clients);
   g_hash_table_destroy (app_context->clients_to_oids);
   
-  g_list_free (app_context->free_oid_blocks);
-
-  g_mutex_clear (&app_context->free_oids_lock);
   g_mutex_clear (&app_context->client_mapping_lock);
 
   g_hash_table_destroy (app_context->channel_oids_to_local_session_oids);
