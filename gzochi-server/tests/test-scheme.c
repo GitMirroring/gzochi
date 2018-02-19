@@ -1,5 +1,5 @@
 /* test-scheme.c: Test routines for scheme.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -19,6 +19,7 @@
 #include <libguile.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "app.h"
 #include "channel.h"
@@ -84,7 +85,7 @@ test_serialization_exception ()
 
   context->descriptor = g_object_new
     (GZOCHID_TYPE_APPLICATION_DESCRIPTOR, NULL);
-  context->deployment_root = "/";
+  context->descriptor->deployment_root = strdup ("/");
   
   gzochid_util_serialize_string ("test-unknown-type", str);
 

@@ -1,5 +1,5 @@
 /* api/test-tx.c: Test routines for api/tx.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -19,6 +19,7 @@
 #include <libguile.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "../app.h"
 #include "../channel.h"
@@ -387,7 +388,7 @@ inner_main (void *data, int argc, char *argv[])
   t.app_context->identity_cache = gzochid_auth_identity_cache_new ();
   t.app_context->descriptor =
     g_object_new (GZOCHID_TYPE_APPLICATION_DESCRIPTOR, NULL);
-  t.app_context->deployment_root = "";
+  t.app_context->descriptor->deployment_root = strdup ("");
 
   application_context_init (t.app_context);
   

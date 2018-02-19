@@ -1,5 +1,5 @@
 /* descriptor.c: Game application descriptor parsing routines for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -274,6 +274,9 @@ application_descriptor_finalize (GObject *object)
   if (self->description != NULL)
     free (self->description);
 
+  if (self->deployment_root != NULL)
+    free (self->deployment_root);
+  
   g_list_free_full (self->load_paths, (GDestroyNotify) free);
 
   if (self->initialized != NULL)
@@ -348,5 +351,25 @@ gzochid_config_parse_application_descriptor (FILE *file)
   
   g_markup_parse_context_free (context);
   
+  return descriptor;
+}
+
+GzochidApplicationDescriptor *
+gzochid_config_parse_application_descriptor_from_file (const char *filename)
+{
+  FILE *descriptor_file = fopen (filename, "r");
+  GzochidApplicationDescriptor *descriptor = NULL;
+
+  if (descriptor_file != NULL)
+    {
+      descriptor = gzochid_config_parse_application_descriptor
+	(descriptor_file);
+  
+      if (descriptor != NULL)
+	descriptor->deployment_root = g_path_get_dirname (filename);
+  
+      fclose (descriptor_file);
+    }
+
   return descriptor;
 }

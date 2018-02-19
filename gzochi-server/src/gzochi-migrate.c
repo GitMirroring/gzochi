@@ -521,7 +521,6 @@ static gzochid_application_context *
 create_application_context (char *path, char *app)
 {
   GHashTable *config = NULL; 
-  FILE *descriptor_file = NULL;
 
   const char *env = getenv ("GZOCHID_CONF_LOCATION");
   const char *gzochid_conf = NULL;
@@ -562,18 +561,8 @@ create_application_context (char *path, char *app)
       g_free (basedir);
     }
   
-  descriptor_file = fopen (descriptor_path, "r");
-  if (descriptor_file == NULL)
-    {
-      g_critical
-	("Failed to open application descriptor in %s", descriptor_path);
-      exit (EXIT_FAILURE);
-    }
-  
   context->descriptor =
-    gzochid_config_parse_application_descriptor (descriptor_file);
-
-  fclose (descriptor_file);
+    gzochid_config_parse_application_descriptor_from_file (descriptor_path);
 
   if (context->descriptor == NULL)
     {
@@ -582,10 +571,9 @@ create_application_context (char *path, char *app)
       exit (EXIT_FAILURE);
     }
 
-  context->deployment_root = g_path_get_dirname (descriptor_path);
   context->load_paths = g_list_prepend
     (g_list_copy (context->descriptor->load_paths),
-     strdup (context->deployment_root));
+     strdup (context->descriptor->deployment_root));
 
   if (g_hash_table_contains (config, "storage.engine"))
     engine_name = strdup (g_hash_table_lookup (config, "storage.engine"));

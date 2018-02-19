@@ -1,5 +1,5 @@
 /* descriptor.h: Prototypes and declarations for descriptor.c
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -40,6 +40,12 @@ struct _GzochidApplicationDescriptor
   char *name;
   char *description;
 
+  /* If this application descriptor was parsed from a descriptor file, this 
+     gives that file's parent directory, and can be used to resolve relative 
+     load paths. Otherwise, it is `NULL'. */
+  
+  char *deployment_root;
+  
   GList *load_paths; /* Descriptor-specified module load paths. */
  
   gzochid_application_callback *initialized;
@@ -79,5 +85,16 @@ GZOCHID_APPLICATION_DESCRIPTOR (gconstpointer ptr)
 
 GzochidApplicationDescriptor *gzochid_config_parse_application_descriptor 
 (FILE *);
+
+/* Parses the application descriptor from the specified path, which must resolve
+   to the location of a regular file. Returns a reference to a new 
+   `GzochidApplicationDescriptor' on success; returns `NULL' if the file cannot
+   be opened or if the file could not be successfully parsed. 
+   
+   The returned reference should be released via `g_object_unref' when no longer
+   needed. */
+
+GzochidApplicationDescriptor *
+gzochid_config_parse_application_descriptor_from_file (const char *);
 
 #endif /* GZOCHID_DESCRIPTOR_H */

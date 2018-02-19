@@ -23,6 +23,7 @@
 #include <netinet/in.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "app.h"
 #include "app-store.h"
@@ -83,11 +84,10 @@ create_session_handlers (void *arg)
 static void
 application_context_init (gzochid_application_context *context)
 {
-  context->deployment_root = "/";
-
   context->descriptor = g_object_new
     (GZOCHID_TYPE_APPLICATION_DESCRIPTOR, NULL);
   context->descriptor->name = strdup ("test");
+  context->descriptor->deployment_root = strdup ("/");
   
   context->store = gzochid_application_store_open
     (&gzochid_storage_engine_interface_mem, "/dev/null",

@@ -100,11 +100,11 @@ gzochid_with_application_context (gzochid_application_context *context,
       g_private_set (&thread_application_context_key, context);
       g_private_set (&thread_identity_key, identity);
 
-      assert (context->deployment_root != NULL);
+      assert (context->descriptor->deployment_root != NULL);
       
       scm_fluid_set_x
 	(application_root_fluid, 
-	 scm_from_locale_string (context->deployment_root));
+	 scm_from_locale_string (context->descriptor->deployment_root));
     }
   
   ret = worker (data);

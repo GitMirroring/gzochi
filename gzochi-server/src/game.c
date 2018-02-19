@@ -345,9 +345,9 @@ initialize_application (GzochidGameServer *server, const char *dir,
   gzochid_application_context *application_context =
     gzochid_application_context_new ();
   
-  application_context->deployment_root = strdup (dir);
   application_context->load_paths = g_list_prepend 
-    (g_list_copy (descriptor->load_paths), strdup (dir));
+    (g_list_copy (descriptor->load_paths),
+     strdup (descriptor->deployment_root));
   
   gzochid_application_context_init
     (application_context, descriptor, server->metaclient_container,
@@ -368,7 +368,6 @@ initialize_application (GzochidGameServer *server, const char *dir,
 static void 
 scan_app_dir (GzochidGameServer *server, const char *dir)
 {
-  FILE *descriptor_file = NULL;
   char *descriptor_filename = g_strconcat (dir, "/", GAME_DESCRIPTOR_XML, NULL);
 
   GzochidApplicationDescriptor *descriptor = NULL;
@@ -381,9 +380,8 @@ scan_app_dir (GzochidGameServer *server, const char *dir)
       return;
     }
 
-  descriptor_file = fopen (descriptor_filename, "r");
-  descriptor = gzochid_config_parse_application_descriptor (descriptor_file);
-  fclose (descriptor_file);
+  descriptor = gzochid_config_parse_application_descriptor_from_file
+    (descriptor_filename);
 
   if (descriptor == NULL)
     g_warning

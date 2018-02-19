@@ -68,9 +68,9 @@ test_scheme_task_fixture_setup (struct test_scheme_task_fixture *fixture,
     (GZOCHID_TYPE_CONFIGURATION, "key_file", key_file, NULL);
 
   fixture->app_context = gzochid_application_context_new ();
-  fixture->app_context->deployment_root = "/tmp";
   fixture->app_context->descriptor = g_object_new
     (GZOCHID_TYPE_APPLICATION_DESCRIPTOR, NULL);
+  fixture->app_context->descriptor->deployment_root = strdup ("/tmp");
   fixture->app_context->identity_cache = gzochid_auth_identity_cache_new ();
 
   fixture->identity = gzochid_auth_identity_new ("[TEST]");
@@ -279,8 +279,8 @@ test_ready_throws_exception ()
 
   descriptor->ready = make_callback ("ready", test_module);
 
-  context->deployment_root = "/";
   context->descriptor = descriptor;
+  context->descriptor->deployment_root = strdup ("/");
 
   gzochid_scheme_application_ready (context, identity, &tmp_err);
 

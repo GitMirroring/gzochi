@@ -33,10 +33,6 @@
 
 struct _gzochid_application_context
 {
-  /* The directory containing the application descriptor. Used to resolve
-     relative load paths. */
-
-  char *deployment_root;
   GzochidApplicationDescriptor *descriptor;
 
   GList *load_paths; /* Complete set of module load paths. */
