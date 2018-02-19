@@ -401,16 +401,22 @@ gzochid_application_context_init
 (gzochid_application_context *context, GzochidApplicationDescriptor *descriptor,
  GzochidMetaClientContainer *metaclient_container,
  GzochidAuthPluginRegistry *auth_plugin_registry,
- gzochid_storage_engine_interface *iface, const char *work_dir,
+ GzochidStorageEngineContainer *storage_engine_container, const char *work_dir,
  GzochidTaskQueue *task_queue, struct timeval tx_timeout)
 {
+  gzochid_storage_engine *storage_engine = NULL;
+
+  g_object_get
+    (storage_engine_container, "storage-engine", &storage_engine, NULL);
+  
   context->authenticator = gzochid_auth_function_pass_thru;
   context->descriptor = g_object_ref (descriptor);
   context->task_queue = g_object_ref (task_queue);
   context->tx_timeout = tx_timeout;
-  
+
   initialize_auth (context, auth_plugin_registry);
-  initialize_data (context, iface, work_dir, metaclient_container);
+  initialize_data
+    (context, storage_engine->interface, work_dir, metaclient_container);
   initialize_load_paths (context);
   
   gzochid_event_attach (context->event_source, update_stats, context->stats);

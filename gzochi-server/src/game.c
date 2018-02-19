@@ -27,6 +27,7 @@
 #include <sys/types.h>
 
 #include "app.h"
+#include "app-store.h"
 #include "auth_int.h"
 #include "channel.h"
 #include "config.h"
@@ -35,14 +36,11 @@
 #include "game.h"
 #include "game-protocol.h"
 #include "gzochid.h"
-#include "gzochid-storage.h"
 #include "metaclient.h"
 #include "scheme.h"
 #include "scheme-task.h"
 #include "socket.h"
-#include "storage.h"
-#include "storage-dataclient.h"
-#include "storage-mem.h"
+#include "storageengine.h"
 #include "task.h"
 #include "threads.h"
 
@@ -83,9 +81,9 @@ struct _GzochidGameServer
 
   GHashTable *applications; 
 
-  /* The storage engine loaded by the game manager. */
+  /* The storage engine container. */
 
-  gzochid_storage_engine *storage_engine; 
+  GzochidStorageEngineContainer *storage_engine_container; 
 
   gzochid_server_socket *server_socket; /* The game protocol server socket. */
 
@@ -113,6 +111,7 @@ enum gzochid_game_server_properties
     PROP_TASK_QUEUE,
     PROP_SOCKET_SERVER,
     PROP_EVENT_LOOP,
+    PROP_STORAGE_ENGINE_CONTAINER,
     PROP_META_CLIENT_CONTAINER,
     PROP_AUTH_PLUGIN_REGISTRY,
     N_PROPERTIES
@@ -156,6 +155,7 @@ game_server_dispose (GObject *obj)
   g_object_unref (self->configuration);
   g_object_unref (self->event_loop);
   g_object_unref (self->socket_server);
+  g_object_unref (self->storage_engine_container);
   g_object_unref (self->task_queue);
   
   G_OBJECT_CLASS (gzochid_game_server_parent_class)->dispose (obj);
@@ -195,6 +195,11 @@ game_server_set_property (GObject *obj, guint property_id, const GValue *value,
       self->event_loop = g_object_ref (g_value_get_object (value));
       break;
 
+    case PROP_STORAGE_ENGINE_CONTAINER:
+      self->storage_engine_container = g_object_ref
+	(g_value_get_object (value));
+      break;
+      
     case PROP_META_CLIENT_CONTAINER:
       self->metaclient_container = g_object_ref (g_value_get_object (value));
       break;
@@ -231,6 +236,11 @@ gzochid_game_server_class_init (GzochidGameServerClass *klass)
     ("event-loop", "event-loop", "The global event loop",
      GZOCHID_TYPE_EVENT_LOOP, G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
 
+  obj_properties[PROP_STORAGE_ENGINE_CONTAINER] = g_param_spec_object
+    ("storag-engine-container", "storage-engine-container",
+     "The storage engine container", GZOCHID_TYPE_STORAGE_ENGINE_CONTAINER,
+     G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
+  
   obj_properties[PROP_META_CLIENT_CONTAINER] = g_param_spec_object
     ("metaclient-container", "metaclient-container", "The metaclient container",
      GZOCHID_TYPE_META_CLIENT_CONTAINER,
@@ -251,72 +261,6 @@ gzochid_game_server_init (GzochidGameServer *self)
   self->applications = g_hash_table_new (g_str_hash, g_str_equal);
 }
 
-/* Bootstrap the storage engine to be used by all hosted applications. If the
-   gzochid application server is running in distributed mode, the "dataclient"
-   storage engine is used; otherwise the engine named in the `gzochid.conf' file
-   is loaded. If the requested storage engine cannot be loaded, the server will
-   fall back to a non-durable "in-memory" storage engine. */
-
-static void
-initialize_storage (GzochidGameServer *server)
-{
-  GHashTable *config = gzochid_configuration_extract_group
-    (server->configuration, "game");
-
-  GzochidMetaClient *metaclient = NULL;
-  
-  g_object_get (server->metaclient_container, "metaclient", &metaclient, NULL);
-
-  if (metaclient != NULL)
-    {
-      char *conf_storage_engine = g_hash_table_lookup
-	(config, "storage.engine");
-
-      if (conf_storage_engine != NULL)
-	g_message
-	  ("Meta server client configuration detected; ignoring configured "
-	   "storage engine '%s'.", conf_storage_engine);
-      else g_message
-	     ("Meta server client configuration detected; using data client "
-	      "storage engine.");
-
-      server->storage_engine = calloc (1, sizeof (gzochid_storage_engine));
-      server->storage_engine->interface =
-	&gzochid_storage_engine_interface_dataclient;
-
-      g_object_unref (metaclient);
-    }
-  else if (g_hash_table_contains (config, "storage.engine"))
-    {
-      char *dir = NULL;
-      char *env = getenv ("GZOCHID_STORAGE_ENGINE_DIR");
-      
-      if (env != NULL)
-	dir = env;
-      else 
-	{
-	  char *conf_dir = g_hash_table_lookup (config, "storage.engine.dir");
-	  dir = conf_dir == NULL ? GZOCHID_STORAGE_ENGINE_DIR : conf_dir;
-	}
-
-      server->storage_engine = gzochid_storage_load_engine 
-	(dir, g_hash_table_lookup (config, "storage.engine"));
-    }
-  else g_message 
-	 ("No durable storage engine configured; memory engine will be used.");
-
-  if (server->storage_engine == NULL)
-    {
-      g_message
-	("Using in-memory storage for application data. THIS CONFIGURATION IS "
-	 "NOT SAFE FOR PRODUCTION USE.");
-
-      server->storage_engine = calloc (1, sizeof (gzochid_storage_engine));
-      server->storage_engine->interface = &gzochid_storage_engine_interface_mem;
-    }
-
-  g_hash_table_destroy (config);
-}
 
 /* Adds a few core `gzochid_application_task_serialization' objects to the 
    global task serialization registry. */
@@ -351,7 +295,7 @@ initialize_application (GzochidGameServer *server, const char *dir,
   
   gzochid_application_context_init
     (application_context, descriptor, server->metaclient_container,
-     server->auth_plugin_registry, server->storage_engine->interface,
+     server->auth_plugin_registry, server->storage_engine_container,
      server->work_dir, server->task_queue, server->tx_timeout);
 
   g_hash_table_insert
@@ -496,7 +440,6 @@ gzochid_game_server_start (GzochidGameServer *server, GError **err)
 
   gzochid_schedule_task_queue_start (server->task_queue);
 
-  initialize_storage (server);
   initialize_apps (server);
   
   server->server_socket = gzochid_server_socket_new

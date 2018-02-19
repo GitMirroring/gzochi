@@ -29,6 +29,7 @@
 #include "metaclient.h"
 #include "schedule.h"
 #include "stats.h"
+#include "storageengine.h"
 #include "tx.h"
 
 struct _gzochid_application_context
@@ -74,7 +75,7 @@ void gzochid_application_context_init (gzochid_application_context *,
 				       GzochidApplicationDescriptor *,
 				       GzochidMetaClientContainer *,
 				       GzochidAuthPluginRegistry *,
-				       gzochid_storage_engine_interface *,
+				       GzochidStorageEngineContainer *,
 				       const char *, GzochidTaskQueue *,
 				       struct timeval);
 
