@@ -20,26 +20,70 @@
 
 #include "event.h"
 
-struct _gzochid_application_stats
+#define GZOCHID_TYPE_APPLICATION_STATS gzochid_application_stats_get_type ()
+
+GType gzochid_application_stats_get_type (void);
+
+/* A boxed type for keeping track of useful application metrics. The contents of
+   this data structure are updated in response to application events, and are
+   read primarily by the rendering code of the HTTP administrative console. */
+
+struct _GzochidApplicationStats
 {
+  /* Number of messages received from locally-connected application clients. */
+
   unsigned int num_messages_received;
+
+  /* Number of messages sent to locally-connected application clients, including
+     channel messages. */
+  
   unsigned int num_messages_sent;
+
+  /* Number of application transactions started. */
   
   unsigned int num_transactions_started;
+
+  /* Number of application transactions committed. */
+  
   unsigned int num_transactions_committed;
+
+  /* Number of application transactions rolled back. */
+  
   unsigned int num_transactions_rolled_back;
 
+  /* The maximum transaction duration (in milliseconds) across all 
+     successfully-committed application transactions. */
+  
   unsigned long max_transaction_duration;
+
+  /* The minimum transaction duration (in milliseconds) across all 
+     successfully-committed application transactions. */
+  
   unsigned long min_transaction_duration;
+
+  /* The average transaction duration (in milliseconds) across all 
+     successfully-committed application transactions. */
+  
   double average_transaction_duration;
 
+  /* The total number of bytes retrieved from the application's local object 
+     store. */
+  
   unsigned long bytes_read;
+
+  /* The total number of bytes written to the application's local object 
+     store. */
+
   unsigned long bytes_written;
 };
 
-typedef struct _gzochid_application_stats gzochid_application_stats;
+typedef struct _GzochidApplicationStats GzochidApplicationStats;
 
-void gzochid_stats_update_from_event
-(gzochid_application_stats *, GzochidEvent *);
+/* Updates the state of the specified stats object based on the specified event.
+   Intended for use as part of an event handler implementation via
+   `gzochid_event_attach'. */
+
+void gzochid_stats_update_from_event (GzochidApplicationStats *,
+				      GzochidEvent *);
 
 #endif /* GZOCHID_STATS_H */

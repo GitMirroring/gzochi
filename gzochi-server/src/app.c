@@ -59,7 +59,7 @@ gzochid_application_context_new (void)
   g_mutex_init (&context->channel_mapping_lock);
   
   context->event_source = gzochid_event_source_new ();
-  context->stats = calloc (1, sizeof (gzochid_application_stats));
+  context->stats = calloc (1, sizeof (GzochidApplicationStats));
   return context;
 }
 

@@ -1,5 +1,5 @@
 /* stats.c: Application statistics management routines for gzochid
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -18,13 +18,36 @@
 #include <assert.h>
 #include <glib.h>
 #include <glib-object.h>
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/time.h>
 
 #include "event.h"
 #include "stats.h"
 
+/* A "copy" function for use with the GObject system as part of the 
+   `GzochidApplicationStats' implementation as a boxed type. */
+
+static gpointer
+stats_copy (gpointer boxed)
+{
+  GzochidApplicationStats *src = boxed;
+  GzochidApplicationStats *dst = malloc (sizeof (GzochidApplicationStats));
+
+  memcpy (dst, src, sizeof (GzochidApplicationStats));
+
+  return dst;
+}
+
+G_DEFINE_BOXED_TYPE (GzochidApplicationStats, gzochid_application_stats,
+		     stats_copy, free);
+
+/* Updates the state of the specified stats object with the fields from a
+   `GzochidDataEvent'. */
+
 static void
-update_from_data_event (gzochid_application_stats *stats,
+update_from_data_event (GzochidApplicationStats *stats,
 			gzochid_data_event_type type, GzochidDataEvent *event)
 {
   guint64 bytes = 0;
@@ -39,8 +62,11 @@ update_from_data_event (gzochid_application_stats *stats,
     }
 }
 
+/* Updates the state of the specified stats object with the fields from a
+   `GzochidEvent' that has no data beyond its type. */
+
 static void
-update_from_event (gzochid_application_stats *stats,
+update_from_event (GzochidApplicationStats *stats,
 		   gzochid_event_type type, GzochidEvent *event)
 {
   switch (type)
@@ -52,8 +78,11 @@ update_from_event (gzochid_application_stats *stats,
     }
 }
 
+/* Updates the state of the specified stats object with the fields from a
+   `GzochidTransactionEvent'. */
+
 static void
-update_from_transaction_event (gzochid_application_stats *stats,
+update_from_transaction_event (GzochidApplicationStats *stats,
 			       gzochid_transaction_event_type type,
 			       GzochidTransactionEvent *event)
 {
@@ -90,7 +119,7 @@ update_from_transaction_event (gzochid_application_stats *stats,
 }
 
 void
-gzochid_stats_update_from_event (gzochid_application_stats *stats,
+gzochid_stats_update_from_event (GzochidApplicationStats *stats,
 				 GzochidEvent *event)
 {
   int type = 0;

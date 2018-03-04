@@ -63,6 +63,7 @@ test_programs = \
 	test-sessionserver \
 	test-sessionserver-protocol \
 	test-socket \
+	test-stats \
 	test-storage-dataclient \
 	test-storage-mem \
 	test-task \
@@ -451,6 +452,13 @@ test_sessionserver_protocol_LDADD = \
 test_socket_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@
 test_socket_SOURCES = test-socket.c
 test_socket_LDADD = $(top_builddir)/src/libgzochid_la-socket.o \
+	@GLIB_LIBS@ @GOBJECT_LIBS@
+
+test_stats_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@
+test_stats_SOURCES = test-stats.c
+test_stats_LDADD = \
+	$(top_builddir)/src/libgzochid_la-event.o \
+	$(top_builddir)/src/libgzochid_la-stats.o \
 	@GLIB_LIBS@ @GOBJECT_LIBS@
 
 test_storage_dataclient_CFLAGS = -I$(top_srcdir)/src \
