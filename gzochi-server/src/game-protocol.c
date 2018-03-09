@@ -129,16 +129,16 @@ login_catch_worker (gzochid_application_context *context,
 {
   guint64 *session_oid = data;
   gzochid_game_client *client = g_hash_table_lookup
-    (context->oids_to_clients, session_oid);
+    (context->session_map->oids_to_clients, session_oid);
 
   g_message
     ("Disconnecting session '%" G_GUINT64_FORMAT "'; failed login transaction.",
      *session_oid);
 
-  g_mutex_lock (&context->client_mapping_lock);
-  g_hash_table_remove (context->oids_to_clients, session_oid);
-  g_hash_table_remove (context->clients_to_oids, client);
-  g_mutex_unlock (&context->client_mapping_lock);
+  g_mutex_lock (&context->session_map->client_mapping_lock);
+  g_hash_table_remove (context->session_map->oids_to_clients, session_oid);
+  g_hash_table_remove (context->session_map->clients_to_oids, client);
+  g_mutex_unlock (&context->session_map->client_mapping_lock);
 
   /* Disconnect the client. */
   
@@ -220,12 +220,12 @@ logged_in_task (gzochid_application_context *context,
   gzochid_application_task_unref (login_catch_task);
   gzochid_application_task_unref (login_cleanup_task);
 
-  g_mutex_lock (&context->client_mapping_lock);
-  g_hash_table_insert (context->oids_to_clients,
+  g_mutex_lock (&context->session_map->client_mapping_lock);
+  g_hash_table_insert (context->session_map->oids_to_clients,
 		       g_memdup (session_oid, sizeof (guint64)), client);
-  g_hash_table_insert (context->clients_to_oids, client,
+  g_hash_table_insert (context->session_map->clients_to_oids, client,
 		       g_memdup (session_oid, sizeof (guint64)));
-  g_mutex_unlock (&context->client_mapping_lock);
+  g_mutex_unlock (&context->session_map->client_mapping_lock);
 
   application_task = gzochid_application_task_new
     (context, gzochid_game_client_get_identity (client), 
@@ -242,7 +242,8 @@ logged_in_task (gzochid_application_context *context,
      login process; if we're connected to a metaserver, inform it that there's
      a new session on this application server node. */
   
-  if (g_hash_table_contains (context->oids_to_clients, &local_session_oid)
+  if (g_hash_table_contains (context->session_map->oids_to_clients,
+			     &local_session_oid)
       && context->metaclient != NULL)
     {
       GzochidSessionClient *sessionclient = NULL;
@@ -336,11 +337,12 @@ disconnected (gzochid_application_context *context, gzochid_game_client *client)
 {
   guint64 *session_oid = NULL;
 
-  g_mutex_lock (&context->client_mapping_lock);
-  session_oid = g_hash_table_lookup (context->clients_to_oids, client);
+  g_mutex_lock (&context->session_map->client_mapping_lock);
+  session_oid = g_hash_table_lookup
+    (context->session_map->clients_to_oids, client);
   if (session_oid == NULL)
     {
-      g_mutex_unlock (&context->client_mapping_lock);
+      g_mutex_unlock (&context->session_map->client_mapping_lock);
       return;
     }
   else 
@@ -380,7 +382,8 @@ disconnected (gzochid_application_context *context, gzochid_game_client *client)
       task.data = application_task;
       gettimeofday (&task.target_execution_time, NULL);
 
-      if (g_hash_table_contains (context->oids_to_clients, session_oid))
+      if (g_hash_table_contains (context->session_map->oids_to_clients,
+				 session_oid))
 	{
 	  /* If this application server node is connected to a metaserver, let
 	     the metaserver know that the session is disconnecting. This isn't
@@ -401,13 +404,14 @@ disconnected (gzochid_application_context *context, gzochid_game_client *client)
 	      g_object_unref (sessionclient);
 	    }
 
-	  g_hash_table_remove (context->oids_to_clients, session_oid);
-	  g_hash_table_remove (context->clients_to_oids, client);
+	  g_hash_table_remove (context->session_map->oids_to_clients,
+			       session_oid);
+	  g_hash_table_remove (context->session_map->clients_to_oids, client);
 	}
       
       gzochid_schedule_submit_task (client->closure->task_queue, &task);
 
-      g_mutex_unlock (&context->client_mapping_lock);
+      g_mutex_unlock (&context->session_map->client_mapping_lock);
     }
 }
 
@@ -447,9 +451,10 @@ received_message (gzochid_application_context *context,
 {
   guint64 *session_oid = NULL;
 
-  g_mutex_lock (&context->client_mapping_lock);
-  session_oid = g_hash_table_lookup (context->clients_to_oids, client);
-  g_mutex_unlock (&context->client_mapping_lock);
+  g_mutex_lock (&context->session_map->client_mapping_lock);
+  session_oid = g_hash_table_lookup
+    (context->session_map->clients_to_oids, client);
+  g_mutex_unlock (&context->session_map->client_mapping_lock);
 
   if (session_oid == NULL)
     return;

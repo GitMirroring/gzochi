@@ -24,6 +24,7 @@
 #include <sys/time.h>
 
 #include "app.h"
+#include "app-session.h"
 #include "app-task.h"
 #include "dataclient.h"
 #include "event.h"
@@ -46,18 +47,7 @@ gzochid_application_context_new (void)
   gzochid_application_context *context = calloc 
     (1, sizeof (gzochid_application_context));
 
-  context->oids_to_clients = g_hash_table_new_full
-    (g_int64_hash, g_int64_equal, g_free, NULL);
-  context->clients_to_oids = g_hash_table_new_full
-    (g_direct_hash, g_direct_equal, NULL, g_free);
-
-  g_mutex_init (&context->client_mapping_lock);
-
-  context->channel_oids_to_local_session_oids = g_hash_table_new_full
-    (g_int64_hash, g_int64_equal, free, (GDestroyNotify) g_sequence_free);
-
-  g_mutex_init (&context->channel_mapping_lock);
-  
+  context->session_map = gzochid_application_session_map_new ();  
   context->event_source = gzochid_event_source_new ();
   context->stats = calloc (1, sizeof (GzochidApplicationStats));
   return context;
@@ -66,15 +56,7 @@ gzochid_application_context_new (void)
 void 
 gzochid_application_context_free (gzochid_application_context *app_context)
 {
-  g_hash_table_destroy (app_context->oids_to_clients);
-  g_hash_table_destroy (app_context->clients_to_oids);
-  
-  g_mutex_clear (&app_context->client_mapping_lock);
-
-  g_hash_table_destroy (app_context->channel_oids_to_local_session_oids);
-
-  g_mutex_clear (&app_context->channel_mapping_lock);
-
+  gzochid_application_session_map_free (app_context->session_map);
   g_source_destroy ((GSource *) app_context->event_source);
   g_source_unref ((GSource *) app_context->event_source);
 

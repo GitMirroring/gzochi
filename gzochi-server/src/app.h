@@ -20,6 +20,7 @@
 
 #include <glib.h>
 
+#include "app-session.h"
 #include "app-store.h"
 #include "auth_int.h"
 #include "descriptor.h"
@@ -49,15 +50,7 @@ struct _gzochid_application_context
   GzochidTaskQueue *task_queue;
   struct timeval tx_timeout;
   
-  GHashTable *oids_to_clients;
-  GHashTable *clients_to_oids;
-  GMutex client_mapping_lock;
-
-  /* A mapping of channel oid strings to `GSequences' of session oid strings.*/
-
-  GHashTable *channel_oids_to_local_session_oids; 
-
-  GMutex channel_mapping_lock; /* Protects the channel oid mapping. */
+  gzochid_application_session_map *session_map;
   
   gzochid_event_source *event_source;
   GzochidApplicationStats *stats;

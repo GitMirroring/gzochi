@@ -1,5 +1,5 @@
 /* session.c: Client session management routines for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -239,8 +239,9 @@ session_commit_operation
   gzochid_client_session_pending_message_operation *msg_op = NULL;
   gzochid_game_client *client = NULL;
   
-  g_mutex_lock (&context->client_mapping_lock);
-  client = g_hash_table_lookup (context->oids_to_clients, &op->target_session);
+  g_mutex_lock (&context->session_map->client_mapping_lock);
+  client = g_hash_table_lookup (context->session_map->oids_to_clients,
+				&op->target_session);
 
   /* If the client isn't connected locally, and this server's not part of a
      cluster, then there's nothing to be done. */
@@ -251,7 +252,7 @@ session_commit_operation
 	("Client not found for session '%" G_GUINT64_FORMAT
 	 "'; skipping operation.", op->target_session);
 
-      g_mutex_unlock (&context->client_mapping_lock);
+      g_mutex_unlock (&context->session_map->client_mapping_lock);
       return;
     }
 
@@ -295,7 +296,7 @@ session_commit_operation
       break;
     }
 
-  g_mutex_unlock (&context->client_mapping_lock);
+  g_mutex_unlock (&context->session_map->client_mapping_lock);
 }
 
 static void 

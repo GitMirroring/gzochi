@@ -1,5 +1,5 @@
 /* test-channel.c: Tests for channel.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -83,9 +83,11 @@ register_client (gzochid_application_context *app_context, guint64 oid,
 		 gzochid_game_client *client)
 {
   g_hash_table_insert
-    (app_context->oids_to_clients, g_memdup (&oid, sizeof (guint64)), client);
+    (app_context->session_map->oids_to_clients,
+     g_memdup (&oid, sizeof (guint64)), client);
   g_hash_table_insert
-    (app_context->clients_to_oids, client, g_memdup (&oid, sizeof (guint64)));
+    (app_context->session_map->clients_to_oids, client,
+     g_memdup (&oid, sizeof (guint64)));
 }
 
 static void

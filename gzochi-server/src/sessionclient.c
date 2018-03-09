@@ -1,5 +1,5 @@
 /* sessionclient.c: Sessionserver client for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -224,15 +224,17 @@ gzochid_sessionclient_relay_disconnect_to (GzochidSessionClient *client,
 
   if (app_context != NULL)
     {
-      g_mutex_lock (&app_context->client_mapping_lock);
+      g_mutex_lock (&app_context->session_map->client_mapping_lock);
 
-      if (g_hash_table_contains (app_context->oids_to_clients, &session_id))
+      if (g_hash_table_contains (app_context->session_map->oids_to_clients,
+				 &session_id))
 	{
 	  gzochid_trace ("Relaying disconnect to local session %s/%"
 			 G_GUINT64_FORMAT ".", app, session_id);
 
 	  gzochid_game_client_disconnect
-	    (g_hash_table_lookup (app_context->oids_to_clients, &session_id));
+	    (g_hash_table_lookup (app_context->session_map->oids_to_clients,
+				  &session_id));
 	}
       else
 	{
@@ -246,7 +248,7 @@ gzochid_sessionclient_relay_disconnect_to (GzochidSessionClient *client,
 	     G_GUINT64_FORMAT ".", app, session_id);
 	}
 
-      g_mutex_unlock (&app_context->client_mapping_lock);
+      g_mutex_unlock (&app_context->session_map->client_mapping_lock);
     }
   else g_set_error
 	 (err, GZOCHID_SESSIONCLIENT_ERROR,
@@ -264,15 +266,16 @@ gzochid_sessionclient_relay_message_to (GzochidSessionClient *client,
 
   if (app_context != NULL)
     {
-      g_mutex_lock (&app_context->client_mapping_lock);
+      g_mutex_lock (&app_context->session_map->client_mapping_lock);
 
-      if (g_hash_table_contains (app_context->oids_to_clients, &session_id))
+      if (g_hash_table_contains (app_context->session_map->oids_to_clients,
+				 &session_id))
 	{
 	  size_t msg_size = 0;
 	  gconstpointer msg_data = g_bytes_get_data (msg, &msg_size);
 	  
 	  gzochid_game_client *game_client = g_hash_table_lookup
-	    (app_context->oids_to_clients, &session_id);
+	    (app_context->session_map->oids_to_clients, &session_id);
 
 	  gzochid_trace ("Relaying message to local session %s/%"
 			 G_GUINT64_FORMAT ".", app, session_id);
@@ -292,7 +295,7 @@ gzochid_sessionclient_relay_message_to (GzochidSessionClient *client,
 	     ".", app, session_id);
 	}
       
-      g_mutex_unlock (&app_context->client_mapping_lock);
+      g_mutex_unlock (&app_context->session_map->client_mapping_lock);
     }
   else g_set_error
 	 (err, GZOCHID_SESSIONCLIENT_ERROR,

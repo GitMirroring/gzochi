@@ -125,6 +125,7 @@ test_channelclient_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ \
 test_channelclient_SOURCES = test-channelclient.c
 test_channelclient_LDADD = \
 	$(top_builddir)/src/libgzochid_la-channelclient.o \
+	$(top_builddir)/src/libgzochid_la-app-session.o \
 	$(top_builddir)/src/libgzochid_la-resolver.o \
 	$(top_builddir)/src/libgzochid_la-util.o \
 	@GLIB_LIBS@ @GOBJECT_LIBS@ @GZOCHI_COMMON_LIBS@
@@ -417,6 +418,7 @@ test_sessionclient_CFLAGS = -I$(top_srcdir)/src \
         @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ @GZOCHI_COMMON_CFLAGS@
 test_sessionclient_SOURCES = test-sessionclient.c
 test_sessionclient_LDADD = $(top_builddir)/src/libgzochid_la-sessionclient.o \
+	$(top_builddir)/src/libgzochid_la-app-session.o \
 	$(top_builddir)/src/libgzochid_la-resolver.o \
         @GLIB_LIBS@ @GOBJECT_LIBS@ @GZOCHI_COMMON_LIBS@
 

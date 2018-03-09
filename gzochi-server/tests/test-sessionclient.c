@@ -1,5 +1,5 @@
 /* test-sessionclient.c: Tests for sessionclient.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -20,6 +20,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 
+#include "app-session.h"
 #include "game-protocol.h"
 #include "game.h"
 #include "resolver.h"
@@ -59,7 +60,7 @@ application_context_new ()
   gzochid_application_context *app_context =
     calloc (1, sizeof (gzochid_application_context));
 
-  app_context->oids_to_clients = g_hash_table_new (g_int64_hash, g_int64_equal);
+  app_context->session_map = gzochid_application_session_map_new ();
   
   return app_context;
 }
@@ -69,8 +70,7 @@ application_context_free (gpointer data)
 {
   gzochid_application_context *app_context = data;
 
-  g_hash_table_destroy (app_context->oids_to_clients);
-
+  gzochid_application_session_map_free (app_context->session_map);
   free (app_context);
 }
 
@@ -284,7 +284,8 @@ test_relay_disconnect_to_success (sessionclient_fixture *fixture,
   guint64 session_id = 1;
   
   g_hash_table_insert (fixture->game_server->applications, "test", app_context);
-  g_hash_table_insert (app_context->oids_to_clients, &session_id, client);
+  g_hash_table_insert (app_context->session_map->oids_to_clients,
+		       g_memdup (&session_id, sizeof (guint64)), client);
   
   gzochid_sessionclient_relay_disconnect_to
     (fixture->sessionclient, "test", 1, &err);
@@ -324,7 +325,8 @@ test_relay_message_to_success (sessionclient_fixture *fixture,
   guint64 session_id = 1;
 
   g_hash_table_insert (fixture->game_server->applications, "test", app_context);
-  g_hash_table_insert (app_context->oids_to_clients, &session_id, client);
+  g_hash_table_insert (app_context->session_map->oids_to_clients,
+		       g_memdup (&session_id, sizeof (guint64)), client);
   
   gzochid_sessionclient_relay_message_to
     (fixture->sessionclient, "test", 1, msg, &err);

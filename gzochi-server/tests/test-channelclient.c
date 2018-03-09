@@ -1,5 +1,5 @@
 /* test-channelclient.c: Tests for channelclient.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -83,13 +83,15 @@ gzochid_channel_join_direct (gzochid_application_context *app_context,
 			     guint64 channel_oid, guint64 session_oid,
 			     GError **err)
 {
-  if (!g_hash_table_contains (app_context->oids_to_clients, &session_oid))
+  if (!g_hash_table_contains (app_context->session_map->oids_to_clients,
+			      &session_oid))
     g_set_error (err, GZOCHID_CHANNEL_ERROR, GZOCHID_CHANNEL_ERROR_NOT_MAPPED,
 		 "Unmapped session.");
   else
     {
       GSequence *sessions = g_hash_table_lookup
-	(app_context->channel_oids_to_local_session_oids, &channel_oid);
+	(app_context->session_map->channel_oids_to_local_session_oids,
+	 &channel_oid);
 
       if (sessions != NULL &&
 	  g_sequence_lookup (sessions, &session_oid,
@@ -107,13 +109,15 @@ gzochid_channel_leave_direct (gzochid_application_context *app_context,
 			      guint64 channel_oid, guint64 session_oid,
 			      GError **err)
 {
-  if (!g_hash_table_contains (app_context->oids_to_clients, &session_oid))
+  if (!g_hash_table_contains (app_context->session_map->oids_to_clients,
+			      &session_oid))
     g_set_error (err, GZOCHID_CHANNEL_ERROR, GZOCHID_CHANNEL_ERROR_NOT_MAPPED,
 		 "Unmapped session.");
   else
     {
       GSequence *sessions = g_hash_table_lookup
-	(app_context->channel_oids_to_local_session_oids, &channel_oid);
+	(app_context->session_map->channel_oids_to_local_session_oids,
+	 &channel_oid);
 
       if (sessions == NULL ||
 	  g_sequence_lookup (sessions, &session_oid,
@@ -177,10 +181,7 @@ application_context_new ()
   gzochid_application_context *app_context =
     calloc (1, sizeof (gzochid_application_context));
 
-  app_context->oids_to_clients = g_hash_table_new_full
-    (g_int64_hash, g_int64_equal, g_free, NULL);
-  app_context->channel_oids_to_local_session_oids = g_hash_table_new_full
-    (g_int64_hash, g_int64_equal, g_free, (GDestroyNotify) g_sequence_free);
+  app_context->session_map = gzochid_application_session_map_new ();
   
   return app_context;
 }
@@ -190,9 +191,7 @@ application_context_free (gpointer data)
 {
   gzochid_application_context *app_context = data;
 
-  g_hash_table_destroy (app_context->oids_to_clients);
-  g_hash_table_destroy (app_context->channel_oids_to_local_session_oids);
-
+  gzochid_application_session_map_free (app_context->session_map);
   free (app_context);
 }
 
@@ -260,7 +259,8 @@ register_client (channelclient_fixture *fixture, const char *app,
   guint64 *session_oid_ptr = g_memdup (&session_oid, sizeof (guint64));
   
   g_hash_table_insert
-    (app_context->oids_to_clients, session_oid_ptr, session_oid_ptr);
+    (app_context->session_map->oids_to_clients, session_oid_ptr,
+     session_oid_ptr);
 }
 
 static void
@@ -274,7 +274,7 @@ add_to_channel (channelclient_fixture *fixture, const char *app,
   g_sequence_append (sessions, g_memdup (&session_oid, sizeof (guint64)));
   
   g_hash_table_insert
-    (app_context->channel_oids_to_local_session_oids,
+    (app_context->session_map->channel_oids_to_local_session_oids,
      g_memdup (&channel_oid, sizeof (guint64)), sessions);
 }
 

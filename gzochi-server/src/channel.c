@@ -1,5 +1,5 @@
 /* channel.c: Channel management routines for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -472,13 +472,15 @@ gzochid_channel_join_direct (gzochid_application_context *app_context,
 {
   GSequence *sessions = NULL;
 
-  g_mutex_lock (&app_context->channel_mapping_lock);
-  g_mutex_lock (&app_context->client_mapping_lock);
+  g_mutex_lock (&app_context->session_map->channel_mapping_lock);
+  g_mutex_lock (&app_context->session_map->client_mapping_lock);
   
   sessions = g_hash_table_lookup
-    (app_context->channel_oids_to_local_session_oids, &channel_oid);
+    (app_context->session_map->channel_oids_to_local_session_oids,
+     &channel_oid);
 
-  if (!g_hash_table_contains (app_context->oids_to_clients, &session_oid))
+  if (!g_hash_table_contains (app_context->session_map->oids_to_clients,
+			      &session_oid))
     g_set_error
       (err, GZOCHID_CHANNEL_ERROR, GZOCHID_CHANNEL_ERROR_NOT_MAPPED,
        "No local client bound to oid %" G_GUINT64_FORMAT, session_oid);
@@ -492,7 +494,7 @@ gzochid_channel_join_direct (gzochid_application_context *app_context,
       g_sequence_append (sessions, g_memdup (&session_oid, sizeof (guint64)));
       
       g_hash_table_insert
-	(app_context->channel_oids_to_local_session_oids,
+	(app_context->session_map->channel_oids_to_local_session_oids,
 	 g_memdup (&channel_oid, sizeof (guint64)), sessions);
     }
   else
@@ -512,8 +514,8 @@ gzochid_channel_join_direct (gzochid_application_context *app_context,
 	      G_GUINT64_FORMAT, session_oid, channel_oid);
     }
 
-  g_mutex_unlock (&app_context->client_mapping_lock);
-  g_mutex_unlock (&app_context->channel_mapping_lock);
+  g_mutex_unlock (&app_context->session_map->client_mapping_lock);
+  g_mutex_unlock (&app_context->session_map->channel_mapping_lock);
 }
 
 void
@@ -521,17 +523,19 @@ gzochid_channel_leave_direct (gzochid_application_context *app_context,
 			      guint64 channel_oid, guint64 session_oid,
 			      GError **err)
 {  
-  g_mutex_lock (&app_context->channel_mapping_lock);
-  g_mutex_lock (&app_context->client_mapping_lock);
+  g_mutex_lock (&app_context->session_map->channel_mapping_lock);
+  g_mutex_lock (&app_context->session_map->client_mapping_lock);
   
-  if (!g_hash_table_contains (app_context->oids_to_clients, &session_oid))
+  if (!g_hash_table_contains (app_context->session_map->oids_to_clients,
+			      &session_oid))
     g_set_error
       (err, GZOCHID_CHANNEL_ERROR, GZOCHID_CHANNEL_ERROR_NOT_MAPPED,
        "No local client bound to oid %" G_GUINT64_FORMAT, session_oid);
   else
     {
       GSequence *sessions = g_hash_table_lookup
-	(app_context->channel_oids_to_local_session_oids, &channel_oid);
+	(app_context->session_map->channel_oids_to_local_session_oids,
+	 &channel_oid);
       gboolean found_session = FALSE;
   
       if (sessions != NULL)
@@ -548,7 +552,7 @@ gzochid_channel_leave_direct (gzochid_application_context *app_context,
 		  g_sequence_get_end_iter (sessions))
 		
 		g_hash_table_remove
-		  (app_context->channel_oids_to_local_session_oids,
+		  (app_context->session_map->channel_oids_to_local_session_oids,
 		   &channel_oid);
 	    }
 	}
@@ -560,20 +564,21 @@ gzochid_channel_leave_direct (gzochid_application_context *app_context,
 	   G_GUINT64_FORMAT, session_oid, channel_oid);
     }
 
-  g_mutex_unlock (&app_context->client_mapping_lock);
-  g_mutex_unlock (&app_context->channel_mapping_lock);
+  g_mutex_unlock (&app_context->session_map->client_mapping_lock);
+  g_mutex_unlock (&app_context->session_map->channel_mapping_lock);
 }
 
 void
 gzochid_channel_close_direct (gzochid_application_context *app_context,
 			      guint64 channel_oid)
 {
-  g_mutex_lock (&app_context->channel_mapping_lock);
+  g_mutex_lock (&app_context->session_map->channel_mapping_lock);
 
   g_hash_table_remove
-    (app_context->channel_oids_to_local_session_oids, &channel_oid);
+    (app_context->session_map->channel_oids_to_local_session_oids,
+     &channel_oid);
 
-  g_mutex_unlock (&app_context->channel_mapping_lock);
+  g_mutex_unlock (&app_context->session_map->channel_mapping_lock);
 }
 
 /*
@@ -595,13 +600,14 @@ send_channel_message_direct (gzochid_application_context *app_context,
 {
   int i = 0;
   GSequence *sessions = g_hash_table_lookup
-    (app_context->channel_oids_to_local_session_oids, &channel_oid);
+    (app_context->session_map->channel_oids_to_local_session_oids,
+     &channel_oid);
   
   for (; i < session_oids->len; i++)
     { 
       guint64 session_oid = g_array_index (session_oids, guint64, i);
       gzochid_game_client *client = g_hash_table_lookup
-	(app_context->oids_to_clients, &session_oid);
+	(app_context->session_map->oids_to_clients, &session_oid);
       
       /* Grab the client connection to which the session oid corresponds. */
 	      
@@ -634,7 +640,7 @@ send_channel_message_direct (gzochid_application_context *app_context,
 		  g_sequence_get_end_iter (sessions))
 		
 		g_hash_table_remove
-		  (app_context->channel_oids_to_local_session_oids,
+		  (app_context->session_map->channel_oids_to_local_session_oids,
 		   &channel_oid);
 	    }
 	}
@@ -659,11 +665,12 @@ gzochid_channel_message_direct (gzochid_application_context *app_context,
   const unsigned char *data = g_bytes_get_data (msg_bytes, &data_len);
   GSequence *sessions = NULL;
   
-  g_mutex_lock (&app_context->channel_mapping_lock);
-  g_mutex_lock (&app_context->client_mapping_lock);
+  g_mutex_lock (&app_context->session_map->channel_mapping_lock);
+  g_mutex_lock (&app_context->session_map->client_mapping_lock);
 
   sessions = g_hash_table_lookup
-    (app_context->channel_oids_to_local_session_oids, &channel_oid);
+    (app_context->session_map->channel_oids_to_local_session_oids,
+     &channel_oid);
 
   if (sessions != NULL &&
       g_sequence_get_begin_iter (sessions) !=
@@ -682,8 +689,8 @@ gzochid_channel_message_direct (gzochid_application_context *app_context,
       g_array_free (session_oids, TRUE);
     }
 
-  g_mutex_unlock (&app_context->client_mapping_lock);
-  g_mutex_unlock (&app_context->channel_mapping_lock);
+  g_mutex_unlock (&app_context->session_map->client_mapping_lock);
+  g_mutex_unlock (&app_context->session_map->channel_mapping_lock);
 }
 
 /* Makes the channel side effect permanent with respect to the current state of
@@ -713,8 +720,10 @@ channel_side_effect_commit (gpointer data)
 	  gzochid_channel_message_side_effect *message_side_effect =
 	    (gzochid_channel_message_side_effect *) tx_context->side_effect;
 
-	  g_mutex_lock (&tx_context->app_context->channel_mapping_lock);
-	  g_mutex_lock (&tx_context->app_context->client_mapping_lock);
+	  g_mutex_lock
+	    (&tx_context->app_context->session_map->channel_mapping_lock);
+	  g_mutex_lock
+	    (&tx_context->app_context->session_map->client_mapping_lock);
 	  
 	  send_channel_message_direct
 	    (tx_context->app_context, tx_context->side_effect->channel_oid,
@@ -736,8 +745,10 @@ channel_side_effect_commit (gpointer data)
 	      g_bytes_unref (msg);
 	    }
 	  
-	  g_mutex_unlock (&tx_context->app_context->client_mapping_lock);
-	  g_mutex_unlock (&tx_context->app_context->channel_mapping_lock);
+	  g_mutex_unlock
+	    (&tx_context->app_context->session_map->client_mapping_lock);
+	  g_mutex_unlock
+	    (&tx_context->app_context->session_map->channel_mapping_lock);
 	}
       else if (tx_context->side_effect->op == GZOCHID_CHANNEL_OP_CLOSE)
 	{
@@ -871,10 +882,11 @@ close_channel (gzochid_application_context *context,
 {
   gzochid_channel_pending_operation *op = data;
 
-  g_mutex_lock (&context->channel_mapping_lock);
+  g_mutex_lock (&context->session_map->channel_mapping_lock);
 
   if (g_hash_table_contains
-      (context->channel_oids_to_local_session_oids, &op->target_channel))
+      (context->session_map->channel_oids_to_local_session_oids,
+       &op->target_channel))
     {
       gzochid_channel_side_effect_transaction_context *tx_context =
 	join_side_effect_transaction (context);
@@ -883,7 +895,7 @@ close_channel (gzochid_application_context *context,
 	(GZOCHID_CHANNEL_OP_CLOSE, op->target_channel);
     }
   
-  g_mutex_unlock (&context->channel_mapping_lock);
+  g_mutex_unlock (&context->session_map->channel_mapping_lock);
 }
 
 /* Send a message to the target channel's members as a side effect of the 
@@ -897,16 +909,18 @@ send_channel_message (gzochid_application_context *context,
   gzochid_channel_pending_operation *op =
     (gzochid_channel_pending_operation *) send_op;
 
-  g_mutex_lock (&context->channel_mapping_lock);
+  g_mutex_lock (&context->session_map->channel_mapping_lock);
 
   if (g_hash_table_contains
-      (context->channel_oids_to_local_session_oids, &op->target_channel)
+      (context->session_map->channel_oids_to_local_session_oids,
+       &op->target_channel)
       || context->metaclient != NULL)
     {
       gzochid_channel_side_effect_transaction_context *tx_context =
 	join_side_effect_transaction (context);
       GSequence *sessions = g_hash_table_lookup
-	(context->channel_oids_to_local_session_oids, &op->target_channel);
+	(context->session_map->channel_oids_to_local_session_oids,
+	 &op->target_channel);
       GArray *session_oids = g_array_new (FALSE, FALSE, sizeof (guint64));
 
       if (sessions != NULL)
@@ -931,7 +945,7 @@ send_channel_message (gzochid_application_context *context,
       g_array_unref (session_oids);
     }
   
-  g_mutex_unlock (&context->channel_mapping_lock);
+  g_mutex_unlock (&context->session_map->channel_mapping_lock);
 }
 
 /* Add the target session to the target channel as a side effect of the current
@@ -947,13 +961,15 @@ join_channel (gzochid_application_context *context,
 
   gboolean do_join = TRUE;
 
-  g_mutex_lock (&context->channel_mapping_lock);
+  g_mutex_lock (&context->session_map->channel_mapping_lock);
 
   if (g_hash_table_contains
-      (context->channel_oids_to_local_session_oids, &op->target_channel))
+      (context->session_map->channel_oids_to_local_session_oids,
+       &op->target_channel))
     {
       GSequence *sessions = g_hash_table_lookup
-	(context->channel_oids_to_local_session_oids, &op->target_channel);
+	(context->session_map->channel_oids_to_local_session_oids,
+	 &op->target_channel);
       GSequenceIter *iter = g_sequence_lookup
 	(sessions, &member_op->target_session,
 	 gzochid_util_guint64_data_compare, NULL);
@@ -961,7 +977,7 @@ join_channel (gzochid_application_context *context,
       do_join = iter == NULL;
     }
 
-  g_mutex_unlock (&context->channel_mapping_lock);
+  g_mutex_unlock (&context->session_map->channel_mapping_lock);
 
   if (do_join)
     {
@@ -987,13 +1003,15 @@ leave_channel (gzochid_application_context *context,
 
   gboolean do_leave = FALSE;
 
-  g_mutex_lock (&context->channel_mapping_lock);
+  g_mutex_lock (&context->session_map->channel_mapping_lock);
 
   if (g_hash_table_contains
-      (context->channel_oids_to_local_session_oids, &op->target_channel))
+      (context->session_map->channel_oids_to_local_session_oids,
+       &op->target_channel))
     {
       GSequence *sessions = g_hash_table_lookup
-	(context->channel_oids_to_local_session_oids, &op->target_channel);
+	(context->session_map->channel_oids_to_local_session_oids,
+	 &op->target_channel);
       GSequenceIter *iter = g_sequence_lookup
 	(sessions, &member_op->target_session,
 	 gzochid_util_guint64_data_compare, NULL);
@@ -1001,7 +1019,7 @@ leave_channel (gzochid_application_context *context,
       do_leave = iter != NULL;
     }
 
-  g_mutex_unlock (&context->channel_mapping_lock);
+  g_mutex_unlock (&context->session_map->channel_mapping_lock);
 
   if (do_leave)
     {
