@@ -211,6 +211,7 @@ close_application_store (gpointer ptr)
 {
   gzochid_lockable_application_store *lockable_store = ptr;
 
+  gzochid_oid_allocation_strategy_free (lockable_store->store->oid_strategy);
   gzochid_application_store_close (lockable_store->store);
   
   gzochid_lock_table_free (lockable_store->oids_locks);
