@@ -1,5 +1,5 @@
 /* bdb.c: Database storage routines for gzochid (Berkeley DB)
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -26,6 +26,15 @@
 #include <sys/time.h>
 
 #include "../gzochid-storage.h"
+
+/* Protects the list of initialized environments. */
+
+G_LOCK_DEFINE_STATIC (initialized_environments);
+
+/* A list of environments (identified by path) that have already been 
+   initialized for either application storage or oid allocation state. */
+
+static GList *initialized_environments = NULL;
 
 static gboolean 
 retryable (int ret)
@@ -67,9 +76,26 @@ initialize (char *path)
     | DB_INIT_LOCK
     | DB_INIT_MPOOL
     | DB_INIT_TXN
-    | DB_RECOVER
     | DB_THREAD;
 
+  G_LOCK (initialized_environments);
+
+  /* It's not safe to run recovery if any other threads or processes have a
+     handle to the environment, since recovery involves removing and recreating
+     the constituent database files. Since we only anticipate having to run
+     recovery on start-up - because corruption may have occurred on shutdown -
+     check to see whether this is the first time we're initializing an
+     environment in the target directory. */
+  
+  if (g_list_find_custom
+      (initialized_environments, path, (GCompareFunc) strcmp) == NULL)
+    {
+      env_flags |= DB_RECOVER;
+      initialized_environments = g_list_prepend
+	(initialized_environments, strdup (path));
+    }
+  G_UNLOCK (initialized_environments);
+  
   ret = db_env->open (db_env, path, env_flags, 0);
   if (ret != 0)
     {
