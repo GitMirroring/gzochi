@@ -23,6 +23,7 @@
 #include <libguile.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 
@@ -62,6 +63,10 @@
 struct _GzochidGameServer
 {
   GObject parent_instance; /* The parent struct, for casting. */
+
+  /* The default dependency resolution context. */
+
+  GzochidResolutionContext *resolution_context; 
   
   /* Non-durable queue of tasks pending execution on behalf of running 
      applications. */
@@ -77,7 +82,7 @@ struct _GzochidGameServer
   
   struct timeval tx_timeout; /* The default timeout for transactional tasks. */
 
-  /* Map of application name to `gzochid_application_context'. */
+  /* Map of application name to `GzochidApplicationContext'. */
 
   GHashTable *applications; 
 
@@ -108,6 +113,7 @@ G_DEFINE_TYPE (GzochidGameServer, gzochid_game_server, G_TYPE_OBJECT);
 enum gzochid_game_server_properties
   {
     PROP_CONFIGURATION = 1,
+    PROP_RESOLUTION_CONTEXT,
     PROP_TASK_QUEUE,
     PROP_SOCKET_SERVER,
     PROP_EVENT_LOOP,
@@ -183,6 +189,10 @@ game_server_set_property (GObject *obj, guint property_id, const GValue *value,
       self->configuration = g_object_ref (g_value_get_object (value));
       break;
 
+    case PROP_RESOLUTION_CONTEXT:
+      self->resolution_context = g_object_ref (g_value_get_object (value));
+      break;
+      
     case PROP_TASK_QUEUE:
       self->task_queue = g_object_ref (g_value_get_object (value));
       break;
@@ -224,6 +234,11 @@ gzochid_game_server_class_init (GzochidGameServerClass *klass)
     ("configuration", "config", "The global configuration object",
      GZOCHID_TYPE_CONFIGURATION, G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
 
+  obj_properties[PROP_RESOLUTION_CONTEXT] = g_param_spec_object
+    ("resolution-context", "resolution-context",
+     "The global resolution context", GZOCHID_TYPE_RESOLUTION_CONTEXT,
+     G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
+  
   obj_properties[PROP_TASK_QUEUE] = g_param_spec_object
     ("task-queue", "task-queue", "The global task queue",
      GZOCHID_TYPE_TASK_QUEUE, G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
@@ -258,7 +273,8 @@ gzochid_game_server_class_init (GzochidGameServerClass *klass)
 void
 gzochid_game_server_init (GzochidGameServer *self)
 {
-  self->applications = g_hash_table_new (g_str_hash, g_str_equal);
+  self->applications = g_hash_table_new_full
+    (g_str_hash, g_str_equal, free, g_object_unref);
 }
 
 
@@ -283,26 +299,37 @@ initialize_application_task_serializations ()
    `GzochidApplicationDescriptor'. */
 
 static void 
-initialize_application (GzochidGameServer *server, const char *dir,
+initialize_application (GzochidGameServer *server,
 			GzochidApplicationDescriptor *descriptor)
 {
-  gzochid_application_context *application_context =
-    gzochid_application_context_new ();
-  
-  application_context->load_paths = g_list_prepend 
-    (g_list_copy (descriptor->load_paths),
-     strdup (descriptor->deployment_root));
-  
-  gzochid_application_context_init
-    (application_context, descriptor, server->metaclient_container,
-     server->auth_plugin_registry, server->storage_engine_container,
-     server->work_dir, server->task_queue, server->tx_timeout);
+  GzochidApplicationContext *app_context = NULL;
 
+  /* The application context expects to be injected with a host of global
+     dependencies, along with an application descriptor. Clone the default
+     resolution context to create a sandbox context just for this 
+     application... */
+  
+  GzochidResolutionContext *app_resolution_context =
+    gzochid_resolver_clone (server->resolution_context);
+
+  /* ...inject the descriptor into that context... */
+  
+  gzochid_resolver_provide
+    (app_resolution_context, G_OBJECT (descriptor), NULL);  
+
+  /* ...and wire up the application! */
+  
+  app_context = gzochid_resolver_require_full
+    (app_resolution_context, GZOCHID_TYPE_APPLICATION_CONTEXT, NULL);
+  
   g_hash_table_insert
-    (server->applications, descriptor->name, application_context);
+    (server->applications, strdup (descriptor->name),
+     g_object_ref (app_context));
 
-  gzochid_event_source_attach
-    (server->event_loop, application_context->event_source);
+  /* We can throw away the per-application context once we've wired the 
+     application. */
+  
+  g_object_unref (app_resolution_context);
 }
 
 /* Attempt to bootstrap an application from the specified directory by searching
@@ -335,7 +362,7 @@ scan_app_dir (GzochidGameServer *server, const char *dir)
     g_warning
       ("Application in %s with name '%s' already exists; skipping.", 
        descriptor_filename, descriptor->name);
-  else initialize_application (server, dir, descriptor);
+  else initialize_application (server, descriptor);
 
   g_free (descriptor_filename);
 }
@@ -451,7 +478,7 @@ gzochid_game_server_start (GzochidGameServer *server, GError **err)
     (server->socket_server, server->server_socket, server->port);
 }
 
-gzochid_application_context *
+GzochidApplicationContext *
 gzochid_game_server_lookup_application (GzochidGameServer *server,
 					const char *name)
 {

@@ -1,5 +1,5 @@
 /* data.h: Prototypes and declarations for data.c
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -64,7 +64,7 @@ enum gzochid_data_managed_reference_state
 
 struct _gzochid_data_managed_reference
 {
-  gzochid_application_context *context;
+  GzochidApplicationContext *context;
   enum gzochid_data_managed_reference_state state;
   gzochid_io_serialization *serialization;
 
@@ -76,7 +76,7 @@ typedef struct _gzochid_data_managed_reference gzochid_data_managed_reference;
 
 struct _gzochid_data_managed_reference_holder
 {
-  gzochid_application_context *context;
+  GzochidApplicationContext *context;
   gzochid_data_managed_reference *reference;
   gzochid_io_serialization *serialization;
   void *data;
@@ -89,23 +89,23 @@ gzochid_oid_holder *gzochid_oid_holder_new (void);
 void gzochid_oid_holder_free (gzochid_oid_holder *);
 
 void *gzochid_data_get_binding 
-(gzochid_application_context *, char *, gzochid_io_serialization *, GError **);
+(GzochidApplicationContext *, char *, gzochid_io_serialization *, GError **);
 
 void gzochid_data_set_binding
-(gzochid_application_context *, char *, gzochid_io_serialization *, void *,
+(GzochidApplicationContext *, char *, gzochid_io_serialization *, void *,
  GError **);
 
 void gzochid_data_set_binding_to_oid
-(gzochid_application_context *, char *, guint64, GError **);
+(GzochidApplicationContext *, char *, guint64, GError **);
 
 void gzochid_data_remove_binding 
-(gzochid_application_context *, char *, GError **);
+(GzochidApplicationContext *, char *, GError **);
 
 gboolean gzochid_data_binding_exists 
-(gzochid_application_context *, char *, GError **);
+(GzochidApplicationContext *, char *, GError **);
 
 char *gzochid_data_next_binding_oid 
-(gzochid_application_context *, char *, guint64 *, GError **);
+(GzochidApplicationContext *, char *, guint64 *, GError **);
 
 /*
   Return a managed reference for the specified pointer within the target gzochi
@@ -125,10 +125,10 @@ char *gzochid_data_next_binding_oid
 */
 
 gzochid_data_managed_reference *gzochid_data_create_reference
-(gzochid_application_context *, gzochid_io_serialization *, void *, GError **);
+(GzochidApplicationContext *, gzochid_io_serialization *, void *, GError **);
 
 gzochid_data_managed_reference *gzochid_data_create_reference_to_oid
-(gzochid_application_context *, gzochid_io_serialization *, guint64);
+(GzochidApplicationContext *, gzochid_io_serialization *, guint64);
 
 /*
   Returns the object referenced by the specified managed reference, retrieving 
@@ -156,6 +156,6 @@ void *gzochid_data_dereference_for_update (gzochid_data_managed_reference *,
 
 void gzochid_data_remove_object (gzochid_data_managed_reference *, GError **);
 void gzochid_data_mark 
-(gzochid_application_context *, gzochid_io_serialization *, void *, GError **);
+(GzochidApplicationContext *, gzochid_io_serialization *, void *, GError **);
 
 #endif /* GZOCHID_DATA_H */

@@ -1,5 +1,5 @@
 /* durable-task.h: Prototypes and declarations for durable-task.c
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -30,9 +30,9 @@
 struct _gzochid_application_worker_serialization
 {
   void (*serializer) 
-  (gzochid_application_context *, gzochid_application_worker, GByteArray *);
+  (GzochidApplicationContext *, gzochid_application_worker, GByteArray *);
   gzochid_application_worker (*deserializer) 
-  (gzochid_application_context *, GByteArray *);
+  (GzochidApplicationContext *, GByteArray *);
 };
 
 typedef struct _gzochid_application_worker_serialization
@@ -84,7 +84,7 @@ gzochid_create_durable_application_task_handle
  */
 
 void gzochid_schedule_durable_task
-(gzochid_application_context *, gzochid_auth_identity *, 
+(GzochidApplicationContext *, gzochid_auth_identity *, 
  gzochid_application_task *, gzochid_application_task_serialization *,
  GError **);
 
@@ -97,7 +97,7 @@ void gzochid_schedule_durable_task
  */
 
 void gzochid_schedule_delayed_durable_task 
-(gzochid_application_context *, gzochid_auth_identity *, 
+(GzochidApplicationContext *, gzochid_auth_identity *,
  gzochid_application_task *, gzochid_application_task_serialization *, 
  struct timeval, GError **);
 
@@ -115,7 +115,7 @@ void gzochid_schedule_delayed_durable_task
  */
 
 gzochid_periodic_task_handle *gzochid_schedule_periodic_durable_task 
-(gzochid_application_context *, gzochid_auth_identity *, 
+(GzochidApplicationContext *, gzochid_auth_identity *, 
  gzochid_application_task *, gzochid_application_task_serialization *, 
  struct timeval, struct timeval, GError **);
 
@@ -134,7 +134,7 @@ gzochid_periodic_task_handle *gzochid_schedule_periodic_durable_task
 */
 
 void gzochid_schedule_durable_task_handle
-(gzochid_application_context *, gzochid_durable_application_task_handle *,
+(GzochidApplicationContext *, gzochid_durable_application_task_handle *,
  GError **err);
 
 /*
@@ -166,17 +166,17 @@ void gzochid_schedule_durable_task_handle
 */
 
 void gzochid_schedule_durable_task_chain
-(gzochid_application_context *, gzochid_auth_identity *,
+(GzochidApplicationContext *, gzochid_auth_identity *,
  gzochid_durable_queue *, GError **);
 
 void gzochid_cancel_periodic_task 
-(gzochid_application_context *, gzochid_periodic_task_handle *);
+(GzochidApplicationContext *, gzochid_periodic_task_handle *);
 
 void gzochid_task_initialize_serialization_registry (void);
 
 void gzochid_task_register_serialization 
 (gzochid_application_task_serialization *);
 
-void gzochid_restart_tasks (gzochid_application_context *);
+void gzochid_restart_tasks (GzochidApplicationContext *);
 
 #endif /* GZOCHID_DURABLE_TASK_H */

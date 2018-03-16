@@ -16,6 +16,7 @@
  */
 
 #include <glib.h>
+#include <glib-object.h>
 #include <libgen.h>
 #include <stddef.h>
 #include <stdio.h>

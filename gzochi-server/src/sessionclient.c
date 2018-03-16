@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "app-session.h"
 #include "game.h"
 #include "game-protocol.h"
 #include "log.h"
@@ -219,22 +220,22 @@ gzochid_sessionclient_relay_disconnect_to (GzochidSessionClient *client,
 					   const char *app, guint64 session_id,
 					   GError **err)
 {
-  gzochid_application_context *app_context =
+  GzochidApplicationContext *app_context =
     gzochid_game_server_lookup_application (client->game_server, app);
+  gzochid_application_session_map *session_map = NULL;
 
   if (app_context != NULL)
     {
-      g_mutex_lock (&app_context->session_map->client_mapping_lock);
+      g_object_get (app_context, "session-map", &session_map, NULL);
+      g_mutex_lock (&session_map->client_mapping_lock);
 
-      if (g_hash_table_contains (app_context->session_map->oids_to_clients,
-				 &session_id))
+      if (g_hash_table_contains (session_map->oids_to_clients, &session_id))
 	{
 	  gzochid_trace ("Relaying disconnect to local session %s/%"
 			 G_GUINT64_FORMAT ".", app, session_id);
 
 	  gzochid_game_client_disconnect
-	    (g_hash_table_lookup (app_context->session_map->oids_to_clients,
-				  &session_id));
+	    (g_hash_table_lookup (session_map->oids_to_clients, &session_id));
 	}
       else
 	{
@@ -248,7 +249,7 @@ gzochid_sessionclient_relay_disconnect_to (GzochidSessionClient *client,
 	     G_GUINT64_FORMAT ".", app, session_id);
 	}
 
-      g_mutex_unlock (&app_context->session_map->client_mapping_lock);
+      g_mutex_unlock (&session_map->client_mapping_lock);
     }
   else g_set_error
 	 (err, GZOCHID_SESSIONCLIENT_ERROR,
@@ -261,21 +262,23 @@ gzochid_sessionclient_relay_message_to (GzochidSessionClient *client,
 					const char *app, guint64 session_id,
 					GBytes *msg, GError **err)
 {
-  gzochid_application_context *app_context =
+  GzochidApplicationContext *app_context =
     gzochid_game_server_lookup_application (client->game_server, app);
 
   if (app_context != NULL)
     {
-      g_mutex_lock (&app_context->session_map->client_mapping_lock);
+      gzochid_application_session_map *session_map = NULL;
 
-      if (g_hash_table_contains (app_context->session_map->oids_to_clients,
-				 &session_id))
+      g_object_get (app_context, "session-map", &session_map, NULL);
+      g_mutex_lock (&session_map->client_mapping_lock);
+
+      if (g_hash_table_contains (session_map->oids_to_clients, &session_id))
 	{
 	  size_t msg_size = 0;
 	  gconstpointer msg_data = g_bytes_get_data (msg, &msg_size);
 	  
 	  gzochid_game_client *game_client = g_hash_table_lookup
-	    (app_context->session_map->oids_to_clients, &session_id);
+	    (session_map->oids_to_clients, &session_id);
 
 	  gzochid_trace ("Relaying message to local session %s/%"
 			 G_GUINT64_FORMAT ".", app, session_id);
@@ -295,7 +298,7 @@ gzochid_sessionclient_relay_message_to (GzochidSessionClient *client,
 	     ".", app, session_id);
 	}
       
-      g_mutex_unlock (&app_context->session_map->client_mapping_lock);
+      g_mutex_unlock (&session_map->client_mapping_lock);
     }
   else g_set_error
 	 (err, GZOCHID_SESSIONCLIENT_ERROR,

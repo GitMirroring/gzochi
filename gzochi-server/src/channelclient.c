@@ -1,5 +1,5 @@
 /* sessionclient.c: Sessionserver client for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -225,7 +225,7 @@ gzochid_channelclient_relay_join_to (GzochidChannelClient *client,
 				     const char *app, guint64 channel_oid,
 				     guint64 session_oid, GError **err)
 {
-  gzochid_application_context *app_context =
+  GzochidApplicationContext *app_context =
     gzochid_game_server_lookup_application (client->game_server, app);
 
   gzochid_trace ("Received notification that session %s/%" G_GUINT64_FORMAT
@@ -258,7 +258,7 @@ gzochid_channelclient_relay_leave_to (GzochidChannelClient *client,
 				      const char *app, guint64 channel_oid,
 				      guint64 session_oid, GError **err)
 {
-  gzochid_application_context *app_context =
+  GzochidApplicationContext *app_context =
     gzochid_game_server_lookup_application (client->game_server, app);
 
   gzochid_trace ("Received notification that session %s/%" G_GUINT64_FORMAT
@@ -291,7 +291,7 @@ gzochid_channelclient_relay_close_to (GzochidChannelClient *client,
 				      const char *app, guint64 channel_oid,
 				      GError **err)
 {
-  gzochid_application_context *app_context =
+  GzochidApplicationContext *app_context =
     gzochid_game_server_lookup_application (client->game_server, app);
   
   gzochid_trace ("Received notification that channel %s/%" G_GUINT64_FORMAT
@@ -310,7 +310,7 @@ gzochid_channelclient_relay_message_to (GzochidChannelClient *client,
 					const char *app, guint64 channel_oid,
 					GBytes *msg_bytes, GError **err)
 {
-  gzochid_application_context *app_context =
+  GzochidApplicationContext *app_context =
     gzochid_game_server_lookup_application (client->game_server, app);
   
   gzochid_trace ("Received relay message for channel %s/%" G_GUINT64_FORMAT ".",

@@ -1,5 +1,5 @@
 /* auth_int.h: Internal API and prototypes for auth.c
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -52,7 +52,7 @@ GZOCHID_AUTH_PLUGIN_REGISTRY (gconstpointer ptr)
 
 /* End boilerplate. */
 
-struct _gzochid_application_context;
+struct _GzochidApplicationContext;
 
 /* Returns the `gzochid_auth_plugin' registered under the specified name in the
    specified `GzochidAuthPluginRegistry', or `NULL' if no such plugin exists. */
@@ -61,11 +61,11 @@ gzochid_auth_plugin *gzochid_auth_plugin_registry_lookup
 (GzochidAuthPluginRegistry *, const char *);
 
 void gzochid_auth_identity_serializer 
-(struct _gzochid_application_context *, void *, GByteArray *, GError **);
+(struct _GzochidApplicationContext *, void *, GByteArray *, GError **);
 void *gzochid_auth_identity_deserializer
-(struct _gzochid_application_context *, GByteArray *, GError **);
+(struct _GzochidApplicationContext *, GByteArray *, GError **);
 void gzochid_auth_identity_finalizer
-(struct _gzochid_application_context *, void *);
+(struct _GzochidApplicationContext *, void *);
 
 /* The identity cache struct typedef. (The contents of the struct are private.) 
    

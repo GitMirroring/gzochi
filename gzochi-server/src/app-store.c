@@ -30,6 +30,9 @@ gzochid_application_store_open (gzochid_storage_engine_interface *iface,
 {
   gzochid_application_store *store = calloc
     (1, sizeof (gzochid_application_store));
+
+  char *oids_db = g_strconcat (path, "/oids", NULL);
+  char *names_db = g_strconcat (path, "/names", NULL);
   
   store->iface = iface;
   store->storage_context = iface->initialize ((char *) path);
@@ -44,24 +47,28 @@ gzochid_application_store_open (gzochid_storage_engine_interface *iface,
     }
   
   store->oids = iface->open
-    (store->storage_context, "oids", GZOCHID_STORAGE_CREATE);
+    (store->storage_context, oids_db, GZOCHID_STORAGE_CREATE);
 
   if (store->oids == NULL)
     {
-      g_critical ("Failed to open store in %s/oids", path);
+      g_critical ("Failed to open store in %s", oids_db);
       exit (EXIT_FAILURE);
     }
   
   store->names = iface->open
-    (store->storage_context, "names", GZOCHID_STORAGE_CREATE);
+    (store->storage_context, names_db, GZOCHID_STORAGE_CREATE);
 
   if (store->names == NULL)
     {
-      g_critical ("Failed to open store in %s/names", path);
+      g_critical ("Failed to open store in %s", names_db);
       exit (EXIT_FAILURE);
     }
 
   store->oid_strategy = oid_strategy;
+
+  g_free (oids_db);
+  g_free (names_db);
+  
   return store;
 }
 

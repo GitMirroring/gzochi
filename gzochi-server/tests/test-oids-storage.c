@@ -46,7 +46,7 @@ setup_storage (test_oids_storage *fixture, gconstpointer user_data)
 
   fixture->context = gzochid_mock_storage_engine_get_context ("test");
   fixture->meta = gzochid_mock_storage_engine_get_store
-    (fixture->context, "meta");
+    (fixture->context, "test/meta");
 }
 
 static void

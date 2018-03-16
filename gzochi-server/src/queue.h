@@ -1,5 +1,5 @@
 /* queue.h: Prototypes and declarations for queue.c
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -40,8 +40,7 @@ typedef struct _gzochid_durable_queue gzochid_durable_queue;
 /* Create and return a new queue structure associated with the specified gzochi
    game application context. */
 
-gzochid_durable_queue *gzochid_durable_queue_new
-(gzochid_application_context *);
+gzochid_durable_queue *gzochid_durable_queue_new (GzochidApplicationContext *);
 
 /*
   Frees the memory associated with the specified queue.

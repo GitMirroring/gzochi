@@ -1,5 +1,5 @@
 /* app-task.h: Prototypes and declarations for app-task.c
- * Copyright (C) 2015 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -29,7 +29,7 @@
 
 struct _gzochid_task_transaction_context
 {
-  gzochid_application_context *context;
+  GzochidApplicationContext *context;
   gzochid_auth_identity *identity;
   GList *scheduled_tasks;
 };
@@ -38,12 +38,12 @@ typedef struct _gzochid_task_transaction_context
 gzochid_task_transaction_context;
 
 typedef void (*gzochid_application_worker) 
-(gzochid_application_context *, gzochid_auth_identity *, gpointer);
+(GzochidApplicationContext *, gzochid_auth_identity *, gpointer);
 
 struct _gzochid_application_task
 {
   gzochid_application_worker worker;
-  gzochid_application_context *context;
+  GzochidApplicationContext *context;
   gzochid_auth_identity *identity;
   gpointer data;
 
@@ -81,13 +81,13 @@ typedef struct _gzochid_transactional_application_task_execution
 gzochid_transactional_application_task_execution;
 
 gzochid_transaction_result gzochid_application_transaction_execute 
-(gzochid_application_context *, void (*) (gpointer), gpointer);
+(GzochidApplicationContext *, void (*) (gpointer), gpointer);
 
 gzochid_transaction_result gzochid_application_transaction_execute_timed 
-(gzochid_application_context *, void (*) (gpointer), gpointer, struct timeval);
+(GzochidApplicationContext *, void (*) (gpointer), gpointer, struct timeval);
 
 gzochid_application_task *gzochid_application_task_new 
-(gzochid_application_context *, gzochid_auth_identity *, 
+(GzochidApplicationContext *, gzochid_auth_identity *, 
  gzochid_application_worker, gpointer);
 
 /* Increases the reference count of the specified application task and returns 
@@ -127,7 +127,7 @@ void gzochid_transactional_application_task_execution_free
 (gzochid_transactional_application_task_execution *);
 
 void gzochid_application_transactional_task_worker 
-(gzochid_application_context *, gzochid_auth_identity *, gpointer);
+(GzochidApplicationContext *, gzochid_auth_identity *, gpointer);
 
 /* A `gzochid_application_worker' implementation that synchronously executes the
    transactional application task wrapped by the specified 
@@ -136,7 +136,7 @@ void gzochid_application_transactional_task_worker
    catch and cleanup handler tasks as appropriate. */
 
 void gzochid_application_reexecuting_transactional_task_worker 
-(gzochid_application_context *, gzochid_auth_identity *, gpointer);
+(GzochidApplicationContext *, gzochid_auth_identity *, gpointer);
 
 /* A `gzochid_application_worker' implementation that asynchronously executes
    the transactional application task wrapped by the specified
@@ -145,7 +145,7 @@ void gzochid_application_reexecuting_transactional_task_worker
    catch and cleanup handler tasks as appropriate. */
 
 void gzochid_application_resubmitting_transactional_task_worker 
-(gzochid_application_context *, gzochid_auth_identity *, gpointer);
+(GzochidApplicationContext *, gzochid_auth_identity *, gpointer);
 
 void gzochid_application_task_thread_worker (gpointer, gpointer);
 

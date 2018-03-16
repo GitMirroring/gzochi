@@ -68,19 +68,19 @@ static gzochid_storage_store *
 test_storage_open (gzochid_storage_context *context, char *name,
 		   unsigned int flags)
 {
-  if (strcmp (name, "oids") == 0)
+  if (strcmp (name, "test/oids") == 0)
     {
       if (oids == NULL)
 	oids = mem_open (context, name, flags);
       return oids;
     }
-  else if (strcmp (name, "names") == 0)
+  else if (strcmp (name, "test/names") == 0)
     {
       if (names == NULL)
 	names = mem_open (context, name, flags);
       return names;
     }
-  else if (strcmp (name, "meta") == 0)
+  else if (strcmp (name, "test/meta") == 0)
     {
       if (meta == NULL)
 	meta = mem_open (context, name, flags);
@@ -177,7 +177,7 @@ test_request_value (dataserver_fixture *fixture, gconstpointer user_data)
   GBytes *expected = g_bytes_new_static ("foo", 4);
 
   test_storage_initialize (NULL);
-  test_storage_open (test_context, "oids", GZOCHID_STORAGE_CREATE);
+  test_storage_open (test_context, "test/oids", GZOCHID_STORAGE_CREATE);
   
   put (oids, "1", 2, "foo", 4);
   
@@ -240,7 +240,7 @@ test_request_next_key (dataserver_fixture *fixture, gconstpointer user_data)
   gzochid_data_response *response2 = NULL;
 
   test_storage_initialize (NULL);
-  test_storage_open (test_context, "names", GZOCHID_STORAGE_CREATE);
+  test_storage_open (test_context, "test/names", GZOCHID_STORAGE_CREATE);
   
   put (names, "a", 2, "1", 2);
   put (names, "b", 2, "2", 2);
@@ -273,7 +273,7 @@ test_request_next_key_null (dataserver_fixture *fixture,
   gzochid_data_response *response = NULL;
 
   test_storage_initialize (NULL);
-  test_storage_open (test_context, "names", GZOCHID_STORAGE_CREATE);
+  test_storage_open (test_context, "test/names", GZOCHID_STORAGE_CREATE);
   
   put (names, "a", 2, "1", 2);
 
@@ -296,7 +296,7 @@ test_request_next_key_not_found (dataserver_fixture *fixture,
   gzochid_data_response *response = NULL;
 
   test_storage_initialize (NULL);
-  test_storage_open (test_context, "names", GZOCHID_STORAGE_CREATE);
+  test_storage_open (test_context, "test/names", GZOCHID_STORAGE_CREATE);
   
   put (names, "a", 2, "1", 2);
 
@@ -320,7 +320,7 @@ test_request_next_key_failure (dataserver_fixture *fixture,
   gzochid_data_response *response2 = NULL;
 
   test_storage_initialize (NULL);
-  test_storage_open (test_context, "names", GZOCHID_STORAGE_CREATE);
+  test_storage_open (test_context, "test/names", GZOCHID_STORAGE_CREATE);
   
   put (names, "a", 2, "1", 2);
   put (names, "b", 2, "2", 2);
@@ -508,8 +508,8 @@ test_process_changeset (dataserver_fixture *fixture, gconstpointer user_data)
   changeset = gzochid_data_changeset_new ("test", changes);
   
   test_storage_initialize (NULL);
-  test_storage_open (test_context, "oids", GZOCHID_STORAGE_CREATE);
-  test_storage_open (test_context, "names", GZOCHID_STORAGE_CREATE);
+  test_storage_open (test_context, "test/oids", GZOCHID_STORAGE_CREATE);
+  test_storage_open (test_context, "test/names", GZOCHID_STORAGE_CREATE);
 
   obtain_lock (fixture->server, "test", "oids", object_change1.key);
   obtain_lock (fixture->server, "test", "oids", object_change2.key);

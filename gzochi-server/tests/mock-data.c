@@ -1,5 +1,5 @@
 /* mock-data.c: Test-time replacements for data.c routines.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -16,6 +16,7 @@
  */
 
 #include <glib.h>
+#include <glib-object.h>
 #include <stddef.h>
 #include <stdlib.h>
 
@@ -28,15 +29,22 @@ static GHashTable *oids = NULL;
 static GHashTable *oids_to_references = NULL;
 static GHashTable *bindings = NULL;
 
+static void
+free_reference (gzochid_data_managed_reference *reference)
+{
+  g_object_unref (reference->context);
+  free (reference);
+}
+
 static gzochid_data_managed_reference *
-create_empty_reference (gzochid_application_context *context, guint64 oid, 
- gzochid_io_serialization *serialization)
+create_empty_reference (GzochidApplicationContext *context, guint64 oid, 
+			gzochid_io_serialization *serialization)
 {
   guint64 *oid_ptr = g_memdup (&oid, sizeof (guint64));
   gzochid_data_managed_reference *reference = 
     calloc (1, sizeof (gzochid_data_managed_reference));
 
-  reference->context = context;
+  reference->context = g_object_ref (context);
   reference->oid = oid;
   reference->state = GZOCHID_MANAGED_REFERENCE_STATE_EMPTY;
   reference->serialization = serialization;
@@ -47,9 +55,9 @@ create_empty_reference (gzochid_application_context *context, guint64 oid,
 }
 
 gzochid_data_managed_reference *
-gzochid_data_create_reference_to_oid 
-(gzochid_application_context *context, gzochid_io_serialization *serialization,
- guint64 oid)
+gzochid_data_create_reference_to_oid (GzochidApplicationContext *context,
+				      gzochid_io_serialization *serialization,
+				      guint64 oid)
 {
   gzochid_data_managed_reference *ref = NULL;
   
@@ -61,9 +69,9 @@ gzochid_data_create_reference_to_oid
 }
 
 gzochid_data_managed_reference *
-gzochid_data_create_reference
-(gzochid_application_context *context, gzochid_io_serialization *serialization,
- gpointer data, GError **err)
+gzochid_data_create_reference (GzochidApplicationContext *context,
+			       gzochid_io_serialization *serialization,
+			       gpointer data, GError **err)
 {
   guint64 oid;
   gzochid_data_managed_reference *ref = NULL;
@@ -77,9 +85,9 @@ gzochid_data_create_reference
 }
 
 void
-gzochid_data_mark 
-(gzochid_application_context *context, gzochid_io_serialization *serialization,
- gpointer data, GError **error)
+gzochid_data_mark (GzochidApplicationContext *context,
+		   gzochid_io_serialization *serialization, gpointer data,
+		   GError **error)
 {
 }
 
@@ -89,8 +97,8 @@ gzochid_data_remove_object (gzochid_data_managed_reference *ref, GError **err)
 }
 
 void 
-gzochid_data_set_binding_to_oid 
-(gzochid_application_context *context, char *name, guint64 oid, GError **error)
+gzochid_data_set_binding_to_oid (GzochidApplicationContext *context, char *name,
+				 guint64 oid, GError **error)
 {
   guint64 *oid_ptr = g_memdup (&oid, sizeof (guint64));
   
@@ -101,8 +109,8 @@ gzochid_data_set_binding_to_oid
 }
 
 void *
-gzochid_data_dereference 
-(gzochid_data_managed_reference *reference, GError **error)
+gzochid_data_dereference (gzochid_data_managed_reference *reference,
+			  GError **error)
 {
   GByteArray *in = NULL;
   GString *data = NULL;
@@ -124,16 +132,16 @@ gzochid_data_dereference
 }
 
 void *
-gzochid_data_dereference_for_update
-(gzochid_data_managed_reference *reference, GError **error)
+gzochid_data_dereference_for_update (gzochid_data_managed_reference *reference,
+				     GError **error)
 {
   return gzochid_data_dereference (reference, error);
 }
 
 void
-gzochid_test_mock_data_store
-(gzochid_application_context *context, gzochid_io_serialization *serialization,
- gpointer data, guint64 oid)
+gzochid_test_mock_data_store (GzochidApplicationContext *context,
+			      gzochid_io_serialization *serialization,
+			      gpointer data, guint64 oid)
 {
   GByteArray *out = g_byte_array_new ();
   guint64 *oid_ptr = NULL;
@@ -150,6 +158,6 @@ gzochid_test_mock_data_initialize ()
 {
   oids = g_hash_table_new_full (g_int64_hash, g_int64_equal, g_free, NULL);
   oids_to_references = g_hash_table_new_full
-    (g_int64_hash, g_int64_equal, g_free, NULL);
+    (g_int64_hash, g_int64_equal, g_free, (GDestroyNotify) free_reference);
   bindings = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
 }

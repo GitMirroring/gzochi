@@ -26,21 +26,13 @@ AM_TESTS_ENVIRONMENT = GUILE_LOAD_PATH='$(top_srcdir)/src/scheme'; \
 	export GUILE_LOAD_PATH;
 TESTS = $(test_programs)
 
-test_tx_CFLAGS = -I$(top_srcdir)/src/api @GLIB_CFLAGS@ @GMODULE_CFLAGS@ \
-	@GOBJECT_CFLAGS@ @GUILE_CFLAGS@
-test_tx_SOURCES = test-tx.c
+test_tx_CFLAGS = -I$(top_srcdir)/src/api -I$(top_srcdir)/src \
+	-I$(top_srcdir)/tests \
+	@GLIB_CFLAGS@ @GMODULE_CFLAGS@ @GOBJECT_CFLAGS@ @GUILE_CFLAGS@
+test_tx_SOURCES = test-tx.c ../app-factory.c
 test_tx_LDADD = $(top_builddir)/src/api/tx.o \
 	$(top_builddir)/src/api/util.o \
 	\
-	$(top_builddir)/src/libgzochid_la-auth.o \
-	$(top_builddir)/src/libgzochid_la-callback.o \
-	$(top_builddir)/src/libgzochid_la-config.o \
-	$(top_builddir)/src/libgzochid_la-descriptor.o \
-	$(top_builddir)/src/libgzochid_la-guile.o \
-	$(top_builddir)/src/libgzochid_la-lrucache.o \
-	$(top_builddir)/src/libgzochid_la-reloc.o \
-	$(top_builddir)/src/libgzochid_la-scheme.o \
-	$(top_builddir)/src/libgzochid_la-tx.o \
-	$(top_builddir)/src/libgzochid_la-util.o \
+	$(top_builddir)/src/libgzochid.la \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GMODULE_LIBS@ @GOBJECT_LIBS@ \
 	@GUILE_LIBS@

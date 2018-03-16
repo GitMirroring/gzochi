@@ -1,5 +1,5 @@
 /* queue.c: Simple durable FIFO queue implementation for gzochid
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -19,6 +19,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 
+#include "app.h"
 #include "data.h"
 #include "io.h"
 #include "queue.h"
@@ -46,7 +47,7 @@ struct _gzochid_durable_queue
 {
   /* The gzochi application context to which the queue belongs. */
 
-  gzochid_application_context *app_context; 
+  GzochidApplicationContext *app_context; 
   
   /* The a reference to the first `gzochid_durable_queue_element' in the queue, 
      or `NULL' if the queue is empty. */
@@ -83,7 +84,7 @@ gzochid_durable_queue_element_free (gzochid_durable_queue_element *elt)
    next link in the queue. */
 
 static void
-serialize_element (gzochid_application_context *app_context, gpointer data,
+serialize_element (GzochidApplicationContext *app_context, gpointer data,
 		   GByteArray *out, GError **err)
 {
   gzochid_durable_queue_element *elt = data;
@@ -112,7 +113,7 @@ static gzochid_io_serialization gzochid_durable_queue_element_serialization;
    the next link in the queue. */
 
 static gpointer
-deserialize_element (gzochid_application_context *app_context, GByteArray *in,
+deserialize_element (GzochidApplicationContext *app_context, GByteArray *in,
 		     GError **err)
 {
   gzochid_durable_queue_element *elt = gzochid_durable_queue_element_new ();
@@ -137,7 +138,7 @@ deserialize_element (gzochid_application_context *app_context, GByteArray *in,
 /* Finalizer implementation for `gzochid_durable_queue_element' objects. */
 
 static void
-finalize_element (gzochid_application_context *app_context, gpointer data)
+finalize_element (GzochidApplicationContext *app_context, gpointer data)
 {
   gzochid_durable_queue_element_free (data);
 }
@@ -151,7 +152,7 @@ static gzochid_io_serialization gzochid_durable_queue_element_serialization =
    oids of the head and tail pointers, if they exist. */
 
 static void
-serialize_queue (gzochid_application_context *app_context, gpointer data,
+serialize_queue (GzochidApplicationContext *app_context, gpointer data,
 		 GByteArray *out, GError **err)
 {
   gzochid_durable_queue *queue = data;
@@ -173,7 +174,7 @@ serialize_queue (gzochid_application_context *app_context, gpointer data,
    oids of the head and tail pointers, if they exist. */
 
 static gpointer
-deserialize_queue (gzochid_application_context *app_context, GByteArray *in,
+deserialize_queue (GzochidApplicationContext *app_context, GByteArray *in,
 		   GError **err)
 {
   gzochid_durable_queue *queue = gzochid_durable_queue_new (app_context);
@@ -201,7 +202,7 @@ deserialize_queue (gzochid_application_context *app_context, GByteArray *in,
 /* Finalizer implementation for `gzochid_durable_queue' objects. */
 
 static void
-finalize_queue (gzochid_application_context *app_context, gpointer data)
+finalize_queue (GzochidApplicationContext *app_context, gpointer data)
 {
   gzochid_durable_queue_free (data);
 }
@@ -212,11 +213,11 @@ gzochid_io_serialization gzochid_durable_queue_serialization =
   { serialize_queue, deserialize_queue, finalize_queue };
 
 gzochid_durable_queue *
-gzochid_durable_queue_new (gzochid_application_context *app_context)
+gzochid_durable_queue_new (GzochidApplicationContext *app_context)
 {
   gzochid_durable_queue *queue = calloc (1, sizeof (gzochid_durable_queue));
 
-  queue->app_context = app_context;
+  queue->app_context = g_object_ref (app_context);
   
   return queue;
 }
@@ -224,6 +225,8 @@ gzochid_durable_queue_new (gzochid_application_context *app_context)
 void
 gzochid_durable_queue_free (gzochid_durable_queue *queue)
 {
+  g_object_unref (queue->app_context);
+  
   free (queue);
 }
 

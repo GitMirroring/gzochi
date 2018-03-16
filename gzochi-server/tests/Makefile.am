@@ -72,7 +72,7 @@ test_programs = \
 
 dist_noinst_DATA = test-gzochi-migrate.conf.in test-gzochi-migrate.xml \
 	test-gzochi-migrate/game.xml test-gzochi-migrate/gzochi/test/migrate.scm
-dist_noinst_HEADERS = mock-data.h mock-storage-engine.h
+dist_noinst_HEADERS = app-factory.h mock-data.h mock-storage-engine.h
 dist_noinst_SCRIPTS = test-gzochi-dump.sh test-gzochi-load.sh \
 	test-gzochi-migrate.sh
 
@@ -90,7 +90,7 @@ treefile_la_LDFLAGS = -module -avoid-version -rpath $(abs_srcdir)
 
 test_app_task_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ \
 	@GUILE_CFLAGS@
-test_app_task_SOURCES = test-app-task.c
+test_app_task_SOURCES = test-app-task.c mock-app.c
 test_app_task_LDADD = $(top_builddir)/src/libgzochid_la-app-task.o \
 	$(top_builddir)/src/libgzochid_la-auth.o \
 	$(top_builddir)/src/libgzochid_la-config.o \
@@ -115,14 +115,14 @@ test_auth_LDADD = $(top_builddir)/src/libgzochid_la-auth.o \
 test_channel_CFLAGS = -I$(top_srcdir)/src \
 	@GLIB_CFLAGS@ @GMODULE_CFLAGS@ @GOBJECT_CFLAGS@ @GUILE_CFLAGS@\
 	@GZOCHI_COMMON_CFLAGS@
-test_channel_SOURCES = test-channel.c
+test_channel_SOURCES = test-channel.c app-factory.c
 test_channel_LDADD = $(top_builddir)/src/libgzochid.la \
 	@GLIB_LIBS@ @GMODULE_LIBS@ @GOBJECT_LIBS@ @GUILE_LIBS@ \
 	@GZOCHI_COMMON_LIBS@
 
 test_channelclient_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ \
 	@GZOCHI_COMMON_CFLAGS@
-test_channelclient_SOURCES = test-channelclient.c
+test_channelclient_SOURCES = test-channelclient.c mock-app.c 
 test_channelclient_LDADD = \
 	$(top_builddir)/src/libgzochid_la-channelclient.o \
 	$(top_builddir)/src/libgzochid_la-app-session.o \
@@ -163,7 +163,7 @@ test_config_LDADD = $(top_builddir)/src/libgzochid_la-config.o \
 	@GLIB_LIBS@ @GOBJECT_LIBS@
 
 test_data_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GUILE_CFLAGS@
-test_data_SOURCES = test-data.c
+test_data_SOURCES = test-data.c app-factory.c 
 test_data_LDADD = $(top_builddir)/src/libgzochid.la \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GMODULE_LIBS@ @GUILE_LIBS@
 
@@ -241,8 +241,9 @@ test_descriptor_LDADD = $(top_builddir)/src/libgzochid_la-callback.o \
 	$(top_builddir)/src/libgzochid_la-util.o \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GOBJECT_LIBS@
 
-test_durable_task_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GMODULE_CFLAGS@
-test_durable_task_SOURCES = test-durable-task.c
+test_durable_task_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ \
+	@GMODULE_CFLAGS@ @GUILE_CFLAGS@
+test_durable_task_SOURCES = test-durable-task.c app-factory.c
 test_durable_task_LDADD = $(top_builddir)/src/libgzochid.la \
 	@GZOCHI_COMMON_LIBS@ @GMODULE_LIBS@ @GLIB_LIBS@ @GUILE_LIBS@
 
@@ -344,7 +345,7 @@ test_oids_dataclient_LDADD = $(top_builddir)/src/libgzochid_la-oids.o \
 
 test_oids_storage_CFLAGS = -I$(top_srcdir)/src @GZOCHI_COMMON_CFLAGS@ \
 	@GLIB_CFLAGS@
-test_oids_storage_SOURCES = mock-storage-engine.c test-oids-storage.c
+test_oids_storage_SOURCES = test-oids-storage.c mock-storage-engine.c
 test_oids_storage_LDADD = $(top_builddir)/src/libgzochid_la-oids.o \
 	$(top_builddir)/src/libgzochid_la-oids-storage.o \
 	$(top_builddir)/src/libgzochid_la-storage-mem.o \
@@ -358,25 +359,20 @@ test_protocol_common_LDADD = \
 	$(top_builddir)/src/libgzochid_la-protocol-common.o \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@
 
-test_queue_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
-test_queue_SOURCES = test-queue.c mock-data.c
+test_queue_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@
+test_queue_SOURCES = test-queue.c mock-app.c mock-data.c
 test_queue_LDADD = $(top_builddir)/src/libgzochid_la-io.o \
 	$(top_builddir)/src/libgzochid_la-queue.o \
 	$(top_builddir)/src/libgzochid_la-util.o \
-	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@
+	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GOBJECT_LIBS@
 
 test_reloc_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GMODULE_CFLAGS@ \
 	@GOBJECT_CFLAGS@ @GUILE_CFLAGS@
-test_reloc_SOURCES = test-reloc.c
+test_reloc_SOURCES = test-reloc.c mock-app.c
 test_reloc_LDADD = $(top_builddir)/src/libgzochid_la-reloc.o \
-	$(top_builddir)/src/libgzochid_la-auth.o \
-	$(top_builddir)/src/libgzochid_la-config.o \
 	$(top_builddir)/src/libgzochid_la-guile.o \
-	$(top_builddir)/src/libgzochid_la-io.o \
-	$(top_builddir)/src/libgzochid_la-lrucache.o \
 	$(top_builddir)/src/libgzochid_la-scheme.o \
 	$(top_builddir)/src/libgzochid_la-tx.o \
-	$(top_builddir)/src/libgzochid_la-util.o \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GMODULE_LIBS@ @GOBJECT_LIBS@ \
 	@GUILE_LIBS@
 
@@ -387,7 +383,7 @@ test_resolver_LDADD = $(top_builddir)/src/libgzochid_la-resolver.o \
 
 test_scheme_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ \
 	@GUILE_CFLAGS@
-test_scheme_SOURCES = test-scheme.c mock-data.c
+test_scheme_SOURCES = test-scheme.c mock-app.c mock-data.c
 test_scheme_LDADD = \
 	$(top_builddir)/src/libgzochid_la-auth.o \
 	$(top_builddir)/src/libgzochid_la-callback.o \
@@ -404,19 +400,19 @@ test_scheme_LDADD = \
 	@GUILE_LIBS@
 
 test_scheme_task_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GUILE_CFLAGS@
-test_scheme_task_SOURCES = test-scheme-task.c 
+test_scheme_task_SOURCES = test-scheme-task.c app-factory.c
 test_scheme_task_LDADD = $(top_builddir)/src/libgzochid.la \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GMODULE_LIBS@ @GUILE_LIBS@
 
 test_session_CFLAGS = -I$(top_srcdir)/src \
 	@GLIB_CFLAGS@ @GUILE_CFLAGS@ @GZOCHI_COMMON_CFLAGS@
-test_session_SOURCES = test-session.c 
+test_session_SOURCES = test-session.c app-factory.c 
 test_session_LDADD = $(top_builddir)/src/libgzochid.la \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GMODULE_LIBS@ @GUILE_LIBS@
 
 test_sessionclient_CFLAGS = -I$(top_srcdir)/src \
         @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ @GZOCHI_COMMON_CFLAGS@
-test_sessionclient_SOURCES = test-sessionclient.c
+test_sessionclient_SOURCES = test-sessionclient.c mock-app.c
 test_sessionclient_LDADD = $(top_builddir)/src/libgzochid_la-sessionclient.o \
 	$(top_builddir)/src/libgzochid_la-app-session.o \
 	$(top_builddir)/src/libgzochid_la-resolver.o \

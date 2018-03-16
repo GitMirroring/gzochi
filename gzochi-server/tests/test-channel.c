@@ -17,18 +17,23 @@
 
 #include <fcntl.h>
 #include <glib.h>
+#include <glib-object.h>
+#include <libguile.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <unistd.h>
 
 #include "app.h"
+#include "app-factory.h"
+#include "app-session.h"
 #include "channel.h"
 #include "game-protocol.h"
+#include "guile.h"
 #include "socket.h"
 
 struct _channel_fixture
 {
-  gzochid_application_context *app_context;
+  GzochidApplicationContext *app_context;
   gzochid_client_socket *client_socket;
   gzochid_game_client *game_client;
 
@@ -59,7 +64,7 @@ channel_fixture_setup (channel_fixture *fixture, gconstpointer user_data)
 {
   int read_fd = 0;
   
-  fixture->app_context = gzochid_application_context_new ();
+  fixture->app_context = gzochid_create_test_application ();
   fixture->client_socket = create_pipe_client (&read_fd);    
   fixture->game_client = _gzochid_client_socket_get_protocol_data
     (fixture->client_socket);
@@ -73,21 +78,23 @@ static void
 channel_fixture_teardown (channel_fixture *fixture, gconstpointer user_data)
 {
   gzochid_client_socket_unref (fixture->client_socket);
-  gzochid_application_context_free (fixture->app_context);
+  g_object_unref (fixture->app_context);
 
   g_io_channel_unref (fixture->read_channel);
 }
 
 static void
-register_client (gzochid_application_context *app_context, guint64 oid,
+register_client (GzochidApplicationContext *app_context, guint64 oid,
 		 gzochid_game_client *client)
 {
+  gzochid_application_session_map *session_map = NULL;
+
+  g_object_get (app_context, "session-map", &session_map, NULL);
+  
   g_hash_table_insert
-    (app_context->session_map->oids_to_clients,
-     g_memdup (&oid, sizeof (guint64)), client);
+    (session_map->oids_to_clients, g_memdup (&oid, sizeof (guint64)), client);
   g_hash_table_insert
-    (app_context->session_map->clients_to_oids, client,
-     g_memdup (&oid, sizeof (guint64)));
+    (session_map->clients_to_oids, client, g_memdup (&oid, sizeof (guint64)));
 }
 
 static void
@@ -172,8 +179,8 @@ test_message_direct (channel_fixture *fixture, gconstpointer user_data)
   g_bytes_unref (msg);
 }
 
-int
-main (int argc, char *argv[])
+static void
+inner_main (void *data, int argc, char *argv[])
 {
   g_test_init (&argc, &argv, NULL);
 
@@ -189,6 +196,16 @@ main (int argc, char *argv[])
   g_test_add ("/channel/message/direct", channel_fixture, NULL,
 	      channel_fixture_setup, test_message_direct,
 	      channel_fixture_teardown);
+
+  gzochid_guile_init ();
   
-  return g_test_run ();
+  exit (g_test_run ());
+}
+
+int
+main (int argc, char *argv[])
+{
+  scm_boot_guile (argc, argv, inner_main, NULL);
+
+  return 0;
 }

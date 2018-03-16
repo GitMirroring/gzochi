@@ -136,6 +136,8 @@ gzochid_storage_oid_strategy_new (gzochid_storage_engine_interface *engine,
 {
   gzochid_oid_storage_context *context =
     malloc (sizeof (gzochid_oid_storage_context));
+
+  char *meta_db = g_strconcat (path, "/meta", NULL);
   
   context->engine = engine;
   context->storage_context = engine->initialize ((char *) path);
@@ -147,13 +149,15 @@ gzochid_storage_oid_strategy_new (gzochid_storage_engine_interface *engine,
     }
   
   context->store = engine->open
-    (context->storage_context, "meta", GZOCHID_STORAGE_CREATE);
+    (context->storage_context, meta_db, GZOCHID_STORAGE_CREATE);
 
   if (context->store == NULL)
     {
       g_critical ("Unable to initialize metadata storage. Exiting.");
       exit (EXIT_FAILURE);
     }
+
+  g_free (meta_db);
   
   return gzochid_oid_allocation_strategy_new (allocate, context, close_free);
 }

@@ -16,6 +16,7 @@
  */
 
 #include <glib.h>
+#include <glib-object.h>
 #include <libguile.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -23,31 +24,23 @@
 
 #include "app.h"
 #include "channel.h"
-#include "descriptor.h"
 #include "guile.h"
 #include "gzochid-auth.h"
 #include "scheme.h"
 #include "session.h"
 #include "util.h"
 
-/* Fake implementations to avoid having to pull in `app.o'. */
+/* Fake implementation to avoid having to pull in `app.o'. */
 
-static gzochid_application_context *current_app_context = NULL;
-
-gzochid_application_context *
-gzochid_application_context_new ()
-{
-  return calloc (1, sizeof (gzochid_application_context));
-}
+static GzochidApplicationContext *current_app_context = NULL;
 
 void
-gzochid_application_context_free (gzochid_application_context *app_context)
+gzochid_mock_application_install_properties (GObjectClass *object_class)
 {
-  free (app_context);
 }
 
 void *
-gzochid_with_application_context (gzochid_application_context *app_context,
+gzochid_with_application_context (GzochidApplicationContext *app_context,
 				  gzochid_auth_identity *identity,
 				  void *(*thunk) (gpointer), gpointer data)
 {
@@ -58,6 +51,15 @@ gzochid_with_application_context (gzochid_application_context *app_context,
   current_app_context = NULL;
   
   return ret;
+}
+
+/* Fake implementations to avoid having to pull in `auth.o'. */
+
+gzochid_auth_identity *
+gzochid_application_context_resolve_identity
+(GzochidApplicationContext *app_context, char *name)
+{
+  return NULL;
 }
 
 /* Fake implementation to avoid having to pull in `channel.o'. */
@@ -79,14 +81,11 @@ gzochid_client_session_identity (gzochid_client_session *session)
 static void
 test_serialization_exception ()
 {
-  gzochid_application_context *context = gzochid_application_context_new ();
+  GzochidApplicationContext *context = g_object_new
+    (GZOCHID_TYPE_APPLICATION_CONTEXT, NULL);
   GByteArray *str = g_byte_array_new ();
   GError *err = NULL;
 
-  context->descriptor = g_object_new
-    (GZOCHID_TYPE_APPLICATION_DESCRIPTOR, NULL);
-  context->descriptor->deployment_root = strdup ("/");
-  
   gzochid_util_serialize_string ("test-unknown-type", str);
 
   g_assert
@@ -96,15 +95,15 @@ test_serialization_exception ()
   g_assert_error (err, GZOCHID_SCHEME_ERROR, GZOCHID_SCHEME_ERROR_FAILED);
   g_clear_error (&err);
 
-  g_object_unref (context->descriptor);
-  gzochid_application_context_free (context);
   g_byte_array_unref (str);
+  g_object_unref (context);
 }
 
 static void
 test_serialization_corrupt ()
 {
-  gzochid_application_context *context = gzochid_application_context_new ();
+  GzochidApplicationContext *context = g_object_new
+    (GZOCHID_TYPE_APPLICATION_CONTEXT, NULL);
   GByteArray *str = g_byte_array_new ();
   GError *err = NULL;
 
@@ -117,8 +116,8 @@ test_serialization_corrupt ()
   g_assert_error (err, GZOCHID_SCHEME_ERROR, GZOCHID_SCHEME_ERROR_SERIAL);
   g_clear_error (&err);
 
-  gzochid_application_context_free (context);
   g_byte_array_unref (str);
+  g_object_unref (context);
 }
 
 static void

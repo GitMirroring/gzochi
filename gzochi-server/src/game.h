@@ -1,5 +1,5 @@
 /* game.h: Prototypes and declarations for game.c
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -65,7 +65,7 @@ GZOCHID_GAME_SERVER (gconstpointer ptr)
 
 void gzochid_game_server_start (GzochidGameServer *, GError **);
 
-gzochid_application_context *gzochid_game_server_lookup_application
+GzochidApplicationContext *gzochid_game_server_lookup_application
 (GzochidGameServer *, const char *);
 GList *gzochid_game_server_get_applications (GzochidGameServer *);
 

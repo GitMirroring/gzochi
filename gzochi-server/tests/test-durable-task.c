@@ -16,19 +16,25 @@
  */
 
 #include <glib.h>
+#include <libguile.h>
+#include <stddef.h>
 #include <stdlib.h>
 
 #include "app.h"
+#include "app-factory.h"
 #include "app-store.h"
 #include "app-task.h"
 #include "config.h"
 #include "data.h"
 #include "durable-task.h"
 #include "game.h"
+#include "guile.h"
 #include "gzochid-auth.h"
 #include "oids.h"
 #include "oids-storage.h"
 #include "schedule.h"
+#include "scheme.h"
+#include "scheme-task.h"
 #include "storage-mem.h"
 
 static GMutex test_worker_mutex;
@@ -36,51 +42,30 @@ static GCond test_worker_cond;
 
 struct _test_context
 {
-  gzochid_application_context *app_context;
+  GzochidApplicationContext *app_context;
   gzochid_auth_identity *identity;
   guint64 handle_oid;
 };
 
 typedef struct _test_context test_context;
 
-static void 
-application_context_init (gzochid_application_context *context)
-{
-  context->store = gzochid_application_store_open
-    (&gzochid_storage_engine_interface_mem, "/dev/null",
-     gzochid_storage_oid_strategy_new
-     (&gzochid_storage_engine_interface_mem, "/dev/null"));
-						   
-  context->identity_cache = gzochid_auth_identity_cache_new ();
-}
-
-static void
-application_context_clear (gzochid_application_context *context)
-{
-  gzochid_oid_allocation_strategy_free (context->store->oid_strategy);
-  gzochid_application_store_close (context->store);
-  
-  gzochid_auth_identity_cache_destroy (context->identity_cache);
-}
-
 static GString *test_worker_string;
 
 static void
-serialize_test_worker_string (gzochid_application_context *context,
+serialize_test_worker_string (GzochidApplicationContext *context,
 			      gpointer data, GByteArray *out, GError **error)
 {
 }
 
 static gpointer
-deserialize_test_worker_string (gzochid_application_context *context,
+deserialize_test_worker_string (GzochidApplicationContext *context,
 				GByteArray *in, GError **error)
 {
   return test_worker_string;
 }
 
 static void
-finalize_test_worker_string (gzochid_application_context *context,
-			     gpointer data)
+finalize_test_worker_string (GzochidApplicationContext *context, gpointer data)
 {
 }
 
@@ -92,13 +77,13 @@ static gzochid_io_serialization test_worker_string_serialization =
   };
 
 static void
-serialize_task_worker_noop (gzochid_application_context *context,
+serialize_task_worker_noop (GzochidApplicationContext *context,
 			    gzochid_application_worker worker, GByteArray *out)
 {
 }
 
 static void
-test_string_worker_a (gzochid_application_context *context,
+test_string_worker_a (GzochidApplicationContext *context,
 		      gzochid_auth_identity *identity, gpointer data)
 {
   GString *str = data;
@@ -106,7 +91,7 @@ test_string_worker_a (gzochid_application_context *context,
 }
 
 static gzochid_application_worker
-deserialize_task_worker_a (gzochid_application_context *context, GByteArray *in)
+deserialize_task_worker_a (GzochidApplicationContext *context, GByteArray *in)
 {
   return test_string_worker_a;
 }
@@ -122,7 +107,7 @@ static gzochid_application_task_serialization string_task_serialization_a =
   };
 
 static void
-test_string_worker_b (gzochid_application_context *context,
+test_string_worker_b (GzochidApplicationContext *context,
 		      gzochid_auth_identity *identity, gpointer data)
 {
   GString *str = data;
@@ -130,7 +115,7 @@ test_string_worker_b (gzochid_application_context *context,
 }
 
 static gzochid_application_worker
-deserialize_task_worker_b (gzochid_application_context *context, GByteArray *in)
+deserialize_task_worker_b (GzochidApplicationContext *context, GByteArray *in)
 {
   return test_string_worker_b;
 }
@@ -146,7 +131,7 @@ static gzochid_application_task_serialization string_task_serialization_b =
   };
 
 static void
-test_string_worker_c (gzochid_application_context *context,
+test_string_worker_c (GzochidApplicationContext *context,
 		      gzochid_auth_identity *identity, gpointer data)
 {
   GString *str = data;
@@ -158,7 +143,7 @@ test_string_worker_c (gzochid_application_context *context,
 }
 
 static gzochid_application_worker
-deserialize_task_worker_c (gzochid_application_context *context, GByteArray *in)
+deserialize_task_worker_c (GzochidApplicationContext *context, GByteArray *in)
 {
   return test_string_worker_c;
 }
@@ -229,7 +214,8 @@ create_configuration ()
   GzochidConfiguration *configuration = NULL;
 
   g_key_file_set_value (key_file, "game", "lock.release.msec", "10");
-
+  g_key_file_set_value (key_file, "game", "tx.timeout", "2147483647");
+  
   configuration = g_object_new
     (GZOCHID_TYPE_CONFIGURATION, "key_file", key_file, NULL);
   
@@ -244,17 +230,15 @@ test_task_chain_simple ()
   test_context context;
   gboolean submitted = FALSE, done = FALSE;
   GzochidConfiguration *config = create_configuration ();  
-  gzochid_application_context *app_context = 
-    gzochid_application_context_new ();
+  GzochidApplicationContext *app_context =
+    gzochid_create_test_application_with_config (config);
   gzochid_auth_identity *identity = gzochid_auth_identity_new ("test");
+  GzochidTaskQueue *task_queue = NULL;
 
-  application_context_init (app_context);
-  app_context->tx_timeout = (struct timeval) { INT_MAX, INT_MAX };
-  app_context->task_queue = g_object_new
-    (GZOCHID_TYPE_TASK_QUEUE, "configuration", config, NULL);
-
-  gzochid_schedule_task_queue_start (app_context->task_queue);    
-
+  g_object_get (app_context, "task-queue", &task_queue, NULL);
+  gzochid_schedule_task_queue_start (task_queue);
+  g_object_unref (task_queue);
+  
   context.app_context = app_context;
   context.identity = identity;
   context.handle_oid = 0;
@@ -268,18 +252,14 @@ test_task_chain_simple ()
 
   g_assert_cmpstr (test_worker_string->str, ==, "abc");  
 
-  gzochid_schedule_task_queue_stop (app_context->task_queue);
-  g_object_unref (app_context->task_queue);
-
-  application_context_clear (app_context);
-  gzochid_application_context_free (app_context);
   gzochid_auth_identity_unref (identity);
+  g_object_unref (app_context);
 
   g_object_unref (config);
 }
 
-int
-main (int argc, char *argv[])
+static void
+inner_main (void *data, int argc, char *argv[])
 {
   g_cond_init (&test_worker_cond);
   g_mutex_init (&test_worker_mutex);
@@ -291,7 +271,18 @@ main (int argc, char *argv[])
 
   g_test_init (&argc, &argv, NULL);
 
-  g_test_add_func ("/dutable-task/chain/simple", test_task_chain_simple);
+  g_test_add_func ("/durable-task/chain/simple", test_task_chain_simple);
 
-  return g_test_run ();
+  gzochid_guile_init ();
+  gzochid_scheme_initialize_bindings ();
+  gzochid_scheme_task_initialize_bindings ();
+  exit (g_test_run ());
+}
+
+int
+main (int argc, char *argv[])
+{
+  scm_boot_guile (argc, argv, inner_main, NULL);
+
+  return 0;
 }

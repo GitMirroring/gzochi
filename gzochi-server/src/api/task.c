@@ -1,5 +1,5 @@
 /* task.c: Primitive functions for user-facing gzochi task management API
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -36,7 +36,7 @@ SCM_DEFINE (primitive_schedule_task, "primitive-schedule-task", 1, 2, 0,
 	    (SCM callback, SCM delay, SCM period), 
 	    "Schedule a durable task to run.")
 {
-  gzochid_application_context *context = 
+  GzochidApplicationContext *context =
     gzochid_api_ensure_current_application_context (); 
   gzochid_auth_identity *identity = gzochid_get_current_identity();
   gzochid_application_task *scheme_task = gzochid_application_task_new 
@@ -125,7 +125,7 @@ SCM_DEFINE (primitive_cancel_task, "primitive-cancel-task", 1, 0, 0,
 	    (SCM scm_handle), "Cancel a previously scheduled periodic task.")
 {
   GError *err = NULL;
-  gzochid_application_context *context = 
+  GzochidApplicationContext *context =
     gzochid_api_ensure_current_application_context ();   
   gzochid_data_managed_reference *handle_reference = NULL;
   gzochid_periodic_task_handle *task_handle = NULL;

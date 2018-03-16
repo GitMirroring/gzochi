@@ -20,12 +20,21 @@
 #include <stddef.h>
 #include <stdlib.h>
 
+#include "app.h"
 #include "app-session.h"
 #include "game-protocol.h"
 #include "game.h"
 #include "resolver.h"
 #include "sessionclient.h"
 #include "socket.h"
+
+void
+gzochid_mock_application_install_properties (GObjectClass *object_class)
+{
+  g_object_class_install_property
+    (object_class, 1, g_param_spec_pointer
+     ("session-map", "session-map", "session-map", G_PARAM_READWRITE));
+}
 
 struct _GzochidGameServer
 {
@@ -54,34 +63,14 @@ gzochid_game_server_class_init (GzochidGameServerClass *klass)
   object_class->finalize = game_server_finalize;
 }
 
-static gzochid_application_context *
-application_context_new ()
-{
-  gzochid_application_context *app_context =
-    calloc (1, sizeof (gzochid_application_context));
-
-  app_context->session_map = gzochid_application_session_map_new ();
-  
-  return app_context;
-}
-
-static void
-application_context_free (gpointer data)
-{
-  gzochid_application_context *app_context = data;
-
-  gzochid_application_session_map_free (app_context->session_map);
-  free (app_context);
-}
-
 static void
 gzochid_game_server_init (GzochidGameServer *self)
 {
   self->applications = g_hash_table_new_full
-    (g_str_hash, g_str_equal, NULL, (GDestroyNotify) application_context_free);
+    (g_str_hash, g_str_equal, NULL, (GDestroyNotify) g_object_unref);
 }
 
-gzochid_application_context *
+GzochidApplicationContext *
 gzochid_game_server_lookup_application (GzochidGameServer *game_server,
 					const char *app)
 {
@@ -280,11 +269,14 @@ test_relay_disconnect_to_success (sessionclient_fixture *fixture,
 {
   GError *err = NULL;
   gzochid_game_client *client = gzochid_game_client_new ();
-  gzochid_application_context *app_context = application_context_new ();
+  gzochid_application_session_map *session_map =
+    gzochid_application_session_map_new ();
+  GzochidApplicationContext *app_context = g_object_new
+    (GZOCHID_TYPE_APPLICATION_CONTEXT, "session-map", session_map, NULL);
   guint64 session_id = 1;
-  
+
   g_hash_table_insert (fixture->game_server->applications, "test", app_context);
-  g_hash_table_insert (app_context->session_map->oids_to_clients,
+  g_hash_table_insert (session_map->oids_to_clients,
 		       g_memdup (&session_id, sizeof (guint64)), client);
   
   gzochid_sessionclient_relay_disconnect_to
@@ -293,6 +285,7 @@ test_relay_disconnect_to_success (sessionclient_fixture *fixture,
   g_assert_no_error (err);
   g_assert (client->disconnected);
 
+  gzochid_application_session_map_free (session_map);
   gzochid_game_client_free (client);
 }
 
@@ -321,11 +314,14 @@ test_relay_message_to_success (sessionclient_fixture *fixture,
   GBytes *actual = NULL;
   GBytes *msg = g_bytes_new_static ("foo", 4);
   gzochid_game_client *client = gzochid_game_client_new ();
-  gzochid_application_context *app_context = application_context_new ();
+  gzochid_application_session_map *session_map =
+    gzochid_application_session_map_new ();
+  GzochidApplicationContext *app_context = g_object_new
+    (GZOCHID_TYPE_APPLICATION_CONTEXT, "session-map", session_map, NULL);
   guint64 session_id = 1;
 
   g_hash_table_insert (fixture->game_server->applications, "test", app_context);
-  g_hash_table_insert (app_context->session_map->oids_to_clients,
+  g_hash_table_insert (session_map->oids_to_clients,
 		       g_memdup (&session_id, sizeof (guint64)), client);
   
   gzochid_sessionclient_relay_message_to
@@ -338,6 +334,7 @@ test_relay_message_to_success (sessionclient_fixture *fixture,
   
   g_bytes_unref (actual);
   g_bytes_unref (msg);
+  gzochid_application_session_map_free (session_map);
   gzochid_game_client_free (client);
 }
 

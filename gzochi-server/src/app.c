@@ -25,108 +25,91 @@
 
 #include "app.h"
 #include "app-session.h"
+#include "app-store.h"
 #include "app-task.h"
+#include "config.h"
 #include "dataclient.h"
+#include "descriptor.h"
 #include "event.h"
 #include "guile.h"
 #include "gzochid-auth.h"
 #include "metaclient.h"
 #include "oids-dataclient.h"
 #include "oids-storage.h"
+#include "schedule.h"
 #include "scheme-task.h"
 #include "session.h"
 #include "storage-dataclient.h"
 #include "storage-mem.h"
+#include "storageengine.h"
+#include "stats.h"
+
+#define DEFAULT_TX_TIMEOUT_MS 100
+#define SERVER_FS_DATA_DEFAULT "/var/gzochid/data"
+
+G_LOCK_DEFINE_STATIC (load_path);
 
 static GPrivate thread_application_context_key;
 static GPrivate thread_identity_key;
 
-gzochid_application_context *
-gzochid_application_context_new (void)
+/* The application context struct definition. */
+
+struct _GzochidApplicationContext
 {
-  gzochid_application_context *context = calloc 
-    (1, sizeof (gzochid_application_context));
-
-  context->session_map = gzochid_application_session_map_new ();  
-  context->event_source = gzochid_event_source_new ();
-  context->stats = calloc (1, sizeof (GzochidApplicationStats));
-  return context;
-}
-
-void 
-gzochid_application_context_free (gzochid_application_context *app_context)
-{
-  gzochid_application_session_map_free (app_context->session_map);
-  g_source_destroy ((GSource *) app_context->event_source);
-  g_source_unref ((GSource *) app_context->event_source);
-
-  free (app_context->stats);
-  free (app_context);
-}
-
-void *
-gzochid_with_application_context (gzochid_application_context *context, 
-				  gzochid_auth_identity *identity,
-				  void *(*worker) (gpointer), gpointer data)
-{
-  gpointer ret = NULL;
-  gboolean private_needs_context = 
-    g_private_get (&thread_application_context_key) == NULL;
-  SCM application_root_fluid = 
-    scm_variable_ref
-    (scm_c_module_lookup 
-     (scm_c_resolve_module("gzochi app"), "%gzochi:application-root"));
-
-  if (private_needs_context)
-    {
-      g_private_set (&thread_application_context_key, context);
-      g_private_set (&thread_identity_key, identity);
-
-      assert (context->descriptor->deployment_root != NULL);
-      
-      scm_fluid_set_x
-	(application_root_fluid, 
-	 scm_from_locale_string (context->descriptor->deployment_root));
-    }
+  GObject parent_object; /* The parent object, for casting. */
   
-  ret = worker (data);
+  GzochidConfiguration *configuration; /* The global configuration object. */
+  GzochidApplicationDescriptor *descriptor; /* The application descriptor. */
+  
+  /* The folder containing the application descriptor file. */
 
-  if (private_needs_context)
-    {
-      g_private_set (&thread_application_context_key, NULL);
-      g_private_set (&thread_identity_key, NULL);
+  char *deployment_root;
+  
+  GList *load_paths; /* Complete set of module load paths. */
+  
+  /* The global authentication plugin registry. */
 
-      scm_fluid_set_x (application_root_fluid, SCM_UNSPECIFIED);
-    }
+  GzochidAuthPluginRegistry *auth_plugin_registry; 
 
-  return ret;
-}
+  /* The application's authentication function. */
 
-gzochid_application_context *
-gzochid_get_current_application_context (void)
-{
-  return (gzochid_application_context *)
-    g_private_get (&thread_application_context_key);
-}
+  gzochid_auth_identity *(*authenticator) 
+    (unsigned char *, short, gpointer, GError **);
 
-gzochid_auth_identity *
-gzochid_get_current_identity (void)
-{
-  return (gzochid_auth_identity *) g_private_get (&thread_identity_key);
-}
+  gpointer auth_data; /* Contextual data for the authentication plugin. */
+  gzochid_auth_identity_cache *identity_cache; /* The local identity cache. */
 
-G_LOCK_DEFINE_STATIC (load_path);
+  gzochid_application_session_map *session_map; /* The local session map. */
+
+  /* The global storage engine container. */
+  
+  GzochidStorageEngineContainer *storage_engine_container;
+
+  gzochid_application_store *store; /* The application store. */
+
+  GzochidTaskQueue *task_queue; /* The global task scheduling queue. */
+  guint64 tx_timeout_ms; /* The default transaction timeout. */
+  
+  gzochid_event_source *event_source; /* The local application event source. */
+  GzochidApplicationStats *stats; /* The local application stats struct. */
+  
+  /* The global metaclient container. */
+
+  GzochidMetaClientContainer *metaclient_container; 
+};
+
+typedef struct _GzochidApplicationContext GzochidApplicationContext;
 
 static void 
-initialize_auth (gzochid_application_context *app_context,
-		 GzochidAuthPluginRegistry *auth_plugin_registry)
-{
+initialize_auth (GzochidApplicationContext *app_context)
+{  
   app_context->identity_cache = gzochid_auth_identity_cache_new ();
   
   if (app_context->descriptor->auth_type != NULL)
     {
       gzochid_auth_plugin *plugin = gzochid_auth_plugin_registry_lookup
-	(auth_plugin_registry, app_context->descriptor->auth_type);
+	(app_context->auth_plugin_registry,
+	 app_context->descriptor->auth_type);
 
       if (plugin != NULL)
 	{
@@ -177,14 +160,28 @@ needs_durable_storage (gzochid_storage_engine_interface *iface)
 }
 
 static void 
-initialize_data (gzochid_application_context *app_context,
-		 gzochid_storage_engine_interface *iface, const char *work_dir,
-		 GzochidMetaClientContainer *metaclient_container)
+initialize_data (GzochidApplicationContext *app_context)
 {
-  char *data_dir = g_strconcat
-    (work_dir, "/", app_context->descriptor->name, NULL);
+  char *data_dir = NULL, *work_dir = NULL;
+  GHashTable *config = gzochid_configuration_extract_group
+    (app_context->configuration, "game");
   gzochid_oid_allocation_strategy *oid_strategy = NULL;  
+  gzochid_storage_engine *storage_engine = NULL;
+  gzochid_storage_engine_interface *iface = NULL;
   
+  g_object_get (app_context->storage_engine_container,
+		"storage-engine", &storage_engine,
+		NULL);
+
+  iface = storage_engine->interface;
+  
+  if (g_hash_table_contains (config, "server.fs.data"))
+    work_dir = strdup (g_hash_table_lookup (config, "server.fs.data"));
+  else work_dir = strdup (SERVER_FS_DATA_DEFAULT);
+
+  data_dir = g_strconcat
+    (work_dir, "/", app_context->descriptor->name, NULL);
+
   if (needs_durable_storage (iface))
     {
       if (!g_file_test (data_dir, G_FILE_TEST_EXISTS))
@@ -212,7 +209,9 @@ initialize_data (gzochid_application_context *app_context,
       GzochidMetaClient *metaclient = NULL;
       GzochidDataClient *dataclient = NULL;
 
-      g_object_get (metaclient_container, "metaclient", &metaclient, NULL);
+      g_object_get (app_context->metaclient_container,
+		    "metaclient", &metaclient,
+		    NULL);
 
       assert (metaclient != NULL);
       
@@ -237,7 +236,9 @@ initialize_data (gzochid_application_context *app_context,
       GzochidMetaClient *metaclient = NULL;
       GzochidDataClient *dataclient = NULL;
 
-      g_object_get (metaclient_container, "metaclient", &metaclient, NULL);
+      g_object_get (app_context->metaclient_container,
+		    "metaclient", &metaclient,
+		    NULL);
       
       assert (metaclient != NULL);
 
@@ -252,8 +253,11 @@ initialize_data (gzochid_application_context *app_context,
       g_object_unref (dataclient);
       g_object_unref (metaclient);
     }
-    
+
+  free (work_dir);
   free (data_dir);
+  
+  g_hash_table_destroy (config);  
 }
 
 static void *
@@ -271,10 +275,17 @@ initialize_load_paths_guile_worker (void *data)
 }
 
 static void 
-initialize_load_paths (gzochid_application_context *app_context)
+initialize_load_paths (GzochidApplicationContext *app_context)
 {
+  assert (app_context->descriptor->deployment_root != NULL);
+  
+  app_context->load_paths = g_list_prepend 
+    (g_list_copy (app_context->descriptor->load_paths),
+     strdup (app_context->descriptor->deployment_root));
+  
   G_LOCK (load_path);
-  scm_with_guile (initialize_load_paths_guile_worker, app_context->load_paths);
+  scm_with_guile
+    (initialize_load_paths_guile_worker, app_context->load_paths);
   G_UNLOCK (load_path);
 }
 
@@ -282,7 +293,7 @@ static void
 initialize_async_transactional (gpointer data)
 {
   GError *err = NULL;
-  gzochid_application_context *context = data;
+  GzochidApplicationContext *context = data;
   gboolean initialized = gzochid_data_binding_exists 
     (context, "s.initializer", &err);
 
@@ -306,29 +317,41 @@ initialize_async_transactional (gpointer data)
 
       gzochid_schedule_execute_task (&task);
     }
-  else if (context->metaclient == NULL)
-    {
-      gzochid_sweep_client_sessions (context, &err);
+  else {
+    GzochidMetaClient *metaclient = NULL;
 
-      if (err != NULL)
-	{
-	  g_warning
-	    ("Failed to sweep sessions for application '%s'; stopping: %s.",
-	     context->descriptor->name, err->message);
-	  
-	  g_error_free (err);
-	}
-      else gzochid_restart_tasks (context);
-    }
+    g_object_get
+      (context->metaclient_container, "metaclient", &metaclient, NULL);
+    
+    if (metaclient == NULL)
+      {
+	gzochid_sweep_client_sessions (context, &err);
+	
+	if (err != NULL)
+	  {
+	    g_warning
+	      ("Failed to sweep sessions for application '%s'; stopping: %s.",
+	       context->descriptor->name, err->message);
+	    
+	    g_error_free (err);
+	  }
+	else gzochid_restart_tasks (context);
+      }
+    else
+      {
+	g_object_unref (metaclient);
 
-  /* TODO: This needs to be solved at some point; possibly by the same mechanism
-     that supports other singleton-oriented activities, e.g. task execution. */
+	/* TODO: This needs to be solved at some point; possibly by the same 
+	   mechanism that supports other singleton-oriented activities, e.g. 
+	   task execution. */
   
-  else g_message ("Not sweeping old sessions; running in distributed mode.");
+	g_message ("Not sweeping old sessions; running in distributed mode.");
+      }
+  }
 }
 
 static gboolean
-ready_async (gzochid_application_context *context)
+ready_async (GzochidApplicationContext *context)
 {
   GError *tmp_err = NULL;
 
@@ -363,7 +386,7 @@ run_async (gpointer data, gpointer user_data)
 }
 
 static void 
-run (gzochid_application_context *app_context)
+run (GzochidApplicationContext *app_context)
 {
   gzochid_task task = { run_async, app_context, { 0 } };
 
@@ -378,32 +401,340 @@ update_stats (GzochidEvent *event, gpointer data)
   gzochid_stats_update_from_event (data, event);
 }
 
-void 
-gzochid_application_context_init
-(gzochid_application_context *context, GzochidApplicationDescriptor *descriptor,
- GzochidMetaClientContainer *metaclient_container,
- GzochidAuthPluginRegistry *auth_plugin_registry,
- GzochidStorageEngineContainer *storage_engine_container, const char *work_dir,
- GzochidTaskQueue *task_queue, struct timeval tx_timeout)
+/* Boilerplate setup for the application context object. */
+
+G_DEFINE_TYPE (GzochidApplicationContext, gzochid_application_context,
+	       G_TYPE_OBJECT);
+
+enum gzochid_application_context_properties
+  {
+    PROP_CONFIGURATION = 1,
+    PROP_DESCRIPTOR,
+    PROP_META_CLIENT_CONTAINER,
+    PROP_STORAGE_ENGINE_CONTAINER,
+    PROP_AUTH_PLUGIN_REGISTRY,
+    PROP_EVENT_LOOP,
+    PROP_TASK_QUEUE,
+    PROP_APPLICATION_STORE,
+    PROP_SESSION_MAP,
+    PROP_EVENT_SOURCE,
+    PROP_APPLICATION_STATS,
+    PROP_TX_TIMEOUT_MS,
+    N_PROPERTIES
+  };
+
+static GParamSpec *obj_properties[N_PROPERTIES] = { NULL };
+
+static void
+gzochid_application_context_constructed (GObject *object)
 {
-  gzochid_storage_engine *storage_engine = NULL;
-
-  g_object_get
-    (storage_engine_container, "storage-engine", &storage_engine, NULL);
+  GzochidApplicationContext *app_context = GZOCHID_APPLICATION_CONTEXT (object);
+  GHashTable *config = gzochid_configuration_extract_group
+    (app_context->configuration, "game");
   
-  context->authenticator = gzochid_auth_function_pass_thru;
-  context->descriptor = g_object_ref (descriptor);
-  context->task_queue = g_object_ref (task_queue);
-  context->tx_timeout = tx_timeout;
+  initialize_auth (app_context);
+  initialize_data (app_context);
+  initialize_load_paths (app_context);
 
-  initialize_auth (context, auth_plugin_registry);
-  initialize_data
-    (context, storage_engine->interface, work_dir, metaclient_container);
-  initialize_load_paths (context);
+  gzochid_event_attach
+    (app_context->event_source, update_stats, app_context->stats);
   
-  gzochid_event_attach (context->event_source, update_stats, context->stats);
+  app_context->tx_timeout_ms = gzochid_config_to_long
+    (g_hash_table_lookup (config, "tx.timeout"), DEFAULT_TX_TIMEOUT_MS);
+  g_hash_table_destroy (config);
+  
+  run (app_context);
+}
 
-  g_object_get (metaclient_container, "metaclient", &context->metaclient, NULL);
+static void
+gzochid_application_context_get_property (GObject *object, guint property_id,
+					  GValue *value, GParamSpec *pspec)
+{
+  GzochidApplicationContext *context = GZOCHID_APPLICATION_CONTEXT (object);
+
+  switch (property_id)
+    {
+    case PROP_DESCRIPTOR:
+      g_value_set_object (value, context->descriptor);
+      break;
+      
+    case PROP_META_CLIENT_CONTAINER:
+      g_value_set_object (value, context->metaclient_container);
+      break;
+
+    case PROP_TASK_QUEUE:
+      g_value_set_object (value, context->task_queue);
+      break;
+      
+    case PROP_APPLICATION_STORE:
+      g_value_set_pointer (value, context->store);
+      break;
+
+    case PROP_SESSION_MAP:
+      g_value_set_pointer (value, context->session_map);
+      break;
+      
+    case PROP_EVENT_SOURCE:
+      g_value_set_boxed (value, context->event_source);
+      break;
+
+    case PROP_APPLICATION_STATS:
+      g_value_set_boxed (value, context->stats);
+      break;
+      
+    case PROP_TX_TIMEOUT_MS:
+      g_value_set_uint64 (value, context->tx_timeout_ms);
+      break;
+
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
+      break;
+    }
+}
+
+static void
+gzochid_application_context_set_property (GObject *object, guint property_id,
+					  const GValue *value,
+					  GParamSpec *pspec)
+{
+  GzochidApplicationContext *self = GZOCHID_APPLICATION_CONTEXT (object);
+
+  switch (property_id)
+    {
+    case PROP_CONFIGURATION:
+      self->configuration = g_object_ref (g_value_get_object (value));
+      break;
+
+    case PROP_DESCRIPTOR:
+      self->descriptor = g_object_ref (g_value_get_object (value));
+      break;
+      
+    case PROP_META_CLIENT_CONTAINER:
+      self->metaclient_container =
+	g_object_ref (g_value_get_object (value));
+      break;
+
+    case PROP_STORAGE_ENGINE_CONTAINER:
+      self->storage_engine_container = g_object_ref
+	(g_value_get_object (value));
+      break;
+      
+    case PROP_AUTH_PLUGIN_REGISTRY:
+      self->auth_plugin_registry = g_object_ref
+	(g_value_get_object (value));
+      break;
+
+    case PROP_EVENT_LOOP:
+
+      /* Don't need to store a reference to the event loop, just attach the
+	 event source to it. */
+
+      gzochid_event_source_attach
+	(g_value_get_object (value), self->event_source);
+      break;
+      
+    case PROP_TASK_QUEUE:
+      self->task_queue = g_object_ref (g_value_get_object (value));
+      break;
+
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
+      break;
+    }
+}
+
+static void
+gzochid_application_context_init (GzochidApplicationContext *context)
+{
+  context->session_map = gzochid_application_session_map_new ();
+  context->event_source = gzochid_event_source_new ();
+  context->stats = calloc (1, sizeof (GzochidApplicationStats));
+}
+
+static void
+gzochid_application_context_dispose (GObject *gobject)
+{
+  GzochidApplicationContext *app_context =
+    GZOCHID_APPLICATION_CONTEXT (gobject);
+
+  g_object_unref (app_context->configuration);
+  g_object_unref (app_context->metaclient_container);
+  g_object_unref (app_context->auth_plugin_registry);
+  g_object_unref (app_context->storage_engine_container);
+  g_object_unref (app_context->task_queue);
   
-  run (context);
+  G_OBJECT_CLASS (gzochid_application_context_parent_class)->dispose (gobject);
+}
+
+static void
+gzochid_application_context_finalize (GObject *gobject)
+{
+  GzochidApplicationContext *app_context =
+    GZOCHID_APPLICATION_CONTEXT (gobject);
+
+  gzochid_application_session_map_free (app_context->session_map);
+  
+  g_source_destroy ((GSource *) app_context->event_source);
+  g_source_unref ((GSource *) app_context->event_source);
+
+  free (app_context->stats);
+
+  G_OBJECT_CLASS (gzochid_application_context_parent_class)->finalize (gobject);
+}
+
+static void
+gzochid_application_context_class_init (GzochidApplicationContextClass *klass)
+{
+  GObjectClass *object_class = G_OBJECT_CLASS (klass);
+
+  object_class->constructed = gzochid_application_context_constructed;
+  object_class->dispose = gzochid_application_context_dispose;
+  object_class->finalize = gzochid_application_context_finalize;
+  object_class->get_property = gzochid_application_context_get_property;
+  object_class->set_property = gzochid_application_context_set_property;
+
+  obj_properties[PROP_CONFIGURATION] = g_param_spec_object
+    ("configuration", "config", "The global configuration object",
+     GZOCHID_TYPE_CONFIGURATION, G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
+
+  obj_properties[PROP_DESCRIPTOR] = g_param_spec_object
+    ("descriptor", "descriptor", "The application descriptor",
+     GZOCHID_TYPE_APPLICATION_DESCRIPTOR,
+     G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY);
+
+  obj_properties[PROP_META_CLIENT_CONTAINER] = g_param_spec_object
+    ("metaclient-container", "metaclient-container", "The metaclient container",
+     GZOCHID_TYPE_META_CLIENT_CONTAINER,
+     G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY);
+
+  obj_properties[PROP_STORAGE_ENGINE_CONTAINER] = g_param_spec_object
+    ("storage-engine-container", "storage-engine-container",
+     "The global storage engine container",
+     GZOCHID_TYPE_STORAGE_ENGINE_CONTAINER,
+     G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
+
+  obj_properties[PROP_AUTH_PLUGIN_REGISTRY] = g_param_spec_object
+    ("auth-plugin-registry", "auth-plugin-registry",
+     "The global authentication plugin registry",
+     GZOCHID_TYPE_AUTH_PLUGIN_REGISTRY,
+     G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
+
+  obj_properties[PROP_EVENT_LOOP] = g_param_spec_object
+    ("event-loop", "event-loop", "The global event loop",
+     GZOCHID_TYPE_EVENT_LOOP, G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
+
+  obj_properties[PROP_TASK_QUEUE] = g_param_spec_object
+    ("task-queue", "task-queue", "The global task queue",
+     GZOCHID_TYPE_TASK_QUEUE, G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY);
+
+  obj_properties[PROP_APPLICATION_STORE] = g_param_spec_pointer
+    ("app-store", "app-store", "The application store", G_PARAM_READABLE);
+
+  obj_properties[PROP_SESSION_MAP] = g_param_spec_pointer
+    ("session-map", "session-map", "The application session map",
+     G_PARAM_READABLE);
+  
+  obj_properties[PROP_EVENT_SOURCE] = g_param_spec_boxed
+    ("event-source", "event-source", "The application event source",
+     G_TYPE_SOURCE, G_PARAM_READABLE);
+
+  obj_properties[PROP_APPLICATION_STATS] = g_param_spec_boxed
+    ("app-stats", "app-stats", "The application statistics object",
+     GZOCHID_TYPE_APPLICATION_STATS, G_PARAM_READABLE);
+  
+  obj_properties[PROP_TX_TIMEOUT_MS] = g_param_spec_uint64
+    ("tx-timeout", "tx-timeout", "The default transaction timeout (ms)", 0,
+     G_MAXUINT64, 30, G_PARAM_READABLE);
+
+  g_object_class_install_properties
+    (object_class, N_PROPERTIES, obj_properties);
+}
+
+/* End boilerplate. */
+
+void *
+gzochid_with_application_context (GzochidApplicationContext *context, 
+				  gzochid_auth_identity *identity,
+				  void *(*worker) (gpointer), gpointer data)
+{
+  gpointer ret = NULL;
+  gboolean private_needs_context = 
+    g_private_get (&thread_application_context_key) == NULL;
+  SCM application_root_fluid = 
+    scm_variable_ref
+    (scm_c_module_lookup 
+     (scm_c_resolve_module("gzochi app"), "%gzochi:application-root"));
+
+  if (private_needs_context)
+    {
+      g_private_set (&thread_application_context_key, context);
+      g_private_set (&thread_identity_key, identity);
+
+      assert (context->descriptor->deployment_root != NULL);
+      
+      scm_fluid_set_x
+	(application_root_fluid, 
+	 scm_from_locale_string (context->descriptor->deployment_root));
+    }
+  
+  ret = worker (data);
+
+  if (private_needs_context)
+    {
+      g_private_set (&thread_application_context_key, NULL);
+      g_private_set (&thread_identity_key, NULL);
+
+      scm_fluid_set_x (application_root_fluid, SCM_UNSPECIFIED);
+    }
+
+  return ret;
+}
+
+GzochidApplicationContext *
+gzochid_get_current_application_context (void)
+{
+  return (GzochidApplicationContext *)
+    g_private_get (&thread_application_context_key);
+}
+
+gzochid_auth_identity *
+gzochid_get_current_identity (void)
+{
+  return (gzochid_auth_identity *) g_private_get (&thread_identity_key);
+}
+
+const char *
+gzochid_application_context_get_name (GzochidApplicationContext *app_context)
+{
+  return app_context->descriptor->name;
+}
+
+const char *
+gzochid_application_context_get_description
+(GzochidApplicationContext *app_context)
+{
+  return app_context->descriptor->description;
+}
+
+GzochidMetaClient *
+gzochid_application_context_get_metaclient (GzochidApplicationContext *context)
+{
+  GzochidMetaClient *metaclient = NULL;
+  g_object_get (context->metaclient_container, "metaclient", &metaclient, NULL);
+  return metaclient;
+}
+
+gzochid_auth_identity *
+gzochid_application_context_resolve_identity
+(GzochidApplicationContext *context, char *name)
+{
+  return gzochid_auth_identity_from_name (context->identity_cache, name);
+}
+
+gzochid_auth_identity *
+gzochid_application_context_authenticate (GzochidApplicationContext *context,
+					  unsigned char *cred, short cred_len,
+					  GError **err)
+{
+  return context->authenticator (cred, cred_len, context->auth_data, err);
 }

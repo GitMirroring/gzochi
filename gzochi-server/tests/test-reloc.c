@@ -1,5 +1,5 @@
 /* test-reloc.c: Test routines for reloc.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -16,6 +16,7 @@
  */
 
 #include <glib.h>
+#include <glib-object.h>
 #include <libguile.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -31,22 +32,15 @@
 
 /* Fake implementations to avoid having to pull in `app.o'. */
 
-static gzochid_application_context *current_app_context = NULL;
-
-gzochid_application_context *
-gzochid_application_context_new ()
-{
-  return calloc (1, sizeof (gzochid_application_context));
-}
+static GzochidApplicationContext *current_app_context = NULL;
 
 void
-gzochid_application_context_free (gzochid_application_context *app_context)
+gzochid_mock_application_install_properties (GObjectClass *object_class)
 {
-  free (app_context);
 }
 
 void *
-gzochid_with_application_context (gzochid_application_context *app_context,
+gzochid_with_application_context (GzochidApplicationContext *app_context,
 				  gzochid_auth_identity *identity,
 				  void *(*thunk) (gpointer), gpointer data)
 {
@@ -57,6 +51,21 @@ gzochid_with_application_context (gzochid_application_context *app_context,
   current_app_context = NULL;
   
   return ret;
+}
+
+/* Fake implementations to avoid having to pull in `auth.o'. */
+
+char *
+gzochid_auth_identity_name (gzochid_auth_identity *identity)
+{
+  return "";
+}
+
+gzochid_auth_identity *
+gzochid_application_context_resolve_identity
+(GzochidApplicationContext *app_context, char *name)
+{
+  return NULL;
 }
 
 /* Fake implementation to avoid having to pull in `channel.o'. */
@@ -83,14 +92,13 @@ gzochid_transaction_participant test_participant =
   { "test", prepare, commit, rollback };
 
 static void
-serializer 
-(gzochid_application_context *context, void *obj, GByteArray *str, GError **err)
+serializer (GzochidApplicationContext *context, void *obj, GByteArray *str,
+	    GError **err)
 {
 }
 
 static void *
-deserializer (gzochid_application_context *context, GByteArray *str,
-	      GError **err)
+deserializer (GzochidApplicationContext *context, GByteArray *str, GError **err)
 {
   gzochid_transaction_join (&test_participant, NULL);
   gzochid_transaction_mark_for_rollback (&test_participant, TRUE);
@@ -100,21 +108,22 @@ deserializer (gzochid_application_context *context, GByteArray *str,
 }
 
 static void
-finalizer (gzochid_application_context *context, void *obj)
+finalizer (GzochidApplicationContext *context, void *obj)
 {
 }
 
 static void
 test_deserializer_error_inner (gpointer data)
 {
-  gzochid_application_context *context = gzochid_application_context_new ();
+  GzochidApplicationContext *context = g_object_new
+    (GZOCHID_TYPE_APPLICATION_CONTEXT, NULL);
   GByteArray *str = g_byte_array_new ();
 
   gzochid_scm_location_aware_serialization.deserializer (context, str, NULL);
   g_assert (gzochid_transaction_rollback_only ());
 
-  gzochid_application_context_free (context);
   g_byte_array_unref (str);
+  g_object_unref (context);
 }
 
 static void

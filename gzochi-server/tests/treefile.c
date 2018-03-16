@@ -1,5 +1,5 @@
 /* treefile.c: A toy storage engine implementation for gzochid.
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -143,13 +143,7 @@ open (gzochid_storage_context *context, char *path, unsigned int flags)
 
   treefile->path = strdup (path);
 
-  /* If the `CREATE' flag is given, use the "w+" mode for `fopen', which has the
-     effect of truncating the file. */
-
-  if (flags & GZOCHID_STORAGE_CREATE)
-    treefile->channel = g_io_channel_new_file (path, "w+", NULL);
-  else treefile->channel = g_io_channel_new_file (path, "r+", NULL);
-
+  treefile->channel = g_io_channel_new_file (path, "a+", NULL);
   assert (treefile->channel != NULL);
 
   set_channel_format (treefile->channel);
@@ -328,9 +322,9 @@ write_treefile (gpointer key, gpointer value, gpointer user_data)
 {  
   treefile *treefile = key;
 
-/* Before flushing the current transaction to disk, close and re-open the
-   database file (truncating it in the process) for the store being flushed.
-*/
+  /* Before flushing the current transaction to disk, close and re-open the
+     database file (truncating it in the process) for the store being flushed.
+  */
 
   g_io_channel_shutdown (treefile->channel, TRUE, NULL);
 

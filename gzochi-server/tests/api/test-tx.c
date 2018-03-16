@@ -16,17 +16,20 @@
  */
 
 #include <glib.h>
+#include <glib-object.h>
 #include <libguile.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../app.h"
+#include "../app-factory.h"
 #include "../channel.h"
 #include "../context.h"
 #include "../descriptor.h"
 #include "../guile.h"
 #include "../gzochid-auth.h"
+#include "../resolver.h"
 #include "../session.h"
 #include "../tx.h"
 
@@ -35,55 +38,7 @@
 
 /* Fake implementations to avoid having to pull in `app.o'. */
 
-static gzochid_application_context *current_app_context = NULL;
-
-gzochid_application_context *
-gzochid_application_context_new ()
-{
-  return calloc (1, sizeof (gzochid_application_context));
-}
-
-void
-gzochid_application_context_free (gzochid_application_context *app_context)
-{
-  free (app_context);
-}
-
-void *
-gzochid_with_application_context (gzochid_application_context *app_context,
-				  gzochid_auth_identity *identity,
-				  void *(*worker) (gpointer), gpointer data)
-{
-  gpointer ret = NULL;
-  
-  current_app_context = app_context;
-  ret = worker (data);
-  current_app_context = NULL;
-  
-  return ret;
-}
-
-gzochid_application_context *
-gzochid_get_current_application_context ()
-{
-  return current_app_context;
-}
-
-/* Fake implementation to avoid having to pull in `channel.o'. */
-
-const char *
-gzochid_channel_name (gzochid_channel *channel)
-{
-  return NULL;
-}
-
-/* Fake implementation to avoid having to pull in `session.o'. */
-
-gzochid_auth_identity *
-gzochid_client_session_identity (gzochid_client_session *session)
-{
-  return NULL;
-}
+static GzochidApplicationContext *current_app_context = NULL;
 
 extern void
 primitive_join_transaction (SCM);
@@ -93,7 +48,7 @@ primitive_abort_transaction (SCM, SCM);
 
 struct test_context
 {
-  gzochid_application_context *app_context;
+  GzochidApplicationContext *app_context;
   gzochid_auth_identity *identity;
 };
 
@@ -364,17 +319,10 @@ bind_scm (char *module, SCM *binding, char *name)
 }
 
 static void 
-application_context_init (gzochid_application_context *context)
-{
-  gzochid_context *base = (gzochid_context *) context;
-  g_mutex_init (&base->mutex);
-}
-
-static void 
 inner_main (void *data, int argc, char *argv[])
 {
   struct test_context t;
-
+  
   g_test_init (&argc, &argv, NULL);
 
   gzochid_api_tx_init ();
@@ -383,15 +331,8 @@ inner_main (void *data, int argc, char *argv[])
 
   bind_scm ("gzochi tx", &scm_make_transaction_participant,
 	    "gzochi:make-transaction-participant");
-  
-  t.app_context = gzochid_application_context_new ();
-  t.app_context->identity_cache = gzochid_auth_identity_cache_new ();
-  t.app_context->descriptor =
-    g_object_new (GZOCHID_TYPE_APPLICATION_DESCRIPTOR, NULL);
-  t.app_context->descriptor->deployment_root = strdup ("");
 
-  application_context_init (t.app_context);
-  
+  t.app_context = gzochid_create_test_application ();
   t.identity = gzochid_auth_identity_new ("[TEST]");
   
   g_test_add_data_func ("/api/tx/primitive-join-transaction", &t,
@@ -407,9 +348,7 @@ inner_main (void *data, int argc, char *argv[])
   g_test_run ();
 
   gzochid_auth_identity_unref (t.identity);
-  g_object_unref (t.app_context->descriptor);
-  gzochid_auth_identity_cache_destroy (t.app_context->identity_cache);
-  gzochid_application_context_free (t.app_context);
+  g_object_unref (t.app_context);
 }
 
 int

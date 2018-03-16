@@ -1,5 +1,5 @@
 /* txlog.c: Transactional log routines for gzochid
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -36,14 +36,14 @@ typedef struct _gzochid_log_message gzochid_log_message;
 
 struct _gzochid_log_transaction_context
 {
-  gzochid_application_context *context;
+  GzochidApplicationContext *context;
   GList *messages;
 };
 
 typedef struct _gzochid_log_transaction_context gzochid_log_transaction_context;
 
 static gzochid_log_transaction_context *
-create_transaction_context (gzochid_application_context *context)
+create_transaction_context (GzochidApplicationContext *context)
 {
   gzochid_log_transaction_context *tx_context =
     calloc (1, sizeof (gzochid_log_transaction_context));
@@ -113,7 +113,7 @@ static gzochid_transaction_participant log_participant =
   { "log", log_prepare, log_commit, log_rollback };
 
 static gzochid_log_transaction_context *
-join_transaction (gzochid_application_context *context)
+join_transaction (GzochidApplicationContext *context)
 {
   if (!gzochid_transaction_active()
       || gzochid_transaction_context (&log_participant) == NULL)
@@ -123,7 +123,7 @@ join_transaction (gzochid_application_context *context)
 }
 
 static void
-gzochid_tx_vlog (gzochid_application_context *context, int priority, char *msg,
+gzochid_tx_vlog (GzochidApplicationContext *context, int priority, char *msg,
 		 va_list ap)
 {
   va_list app;
@@ -138,7 +138,7 @@ gzochid_tx_vlog (gzochid_application_context *context, int priority, char *msg,
 }
 
 void
-gzochid_tx_log (gzochid_application_context *context, GLogLevelFlags priority,
+gzochid_tx_log (GzochidApplicationContext *context, GLogLevelFlags priority,
 		char *msg, ...)
 {
   va_list args;
@@ -148,7 +148,7 @@ gzochid_tx_log (gzochid_application_context *context, GLogLevelFlags priority,
 }
 
 void
-gzochid_tx_err (gzochid_application_context *context, char *msg, ...)
+gzochid_tx_err (GzochidApplicationContext *context, char *msg, ...)
 {
   va_list args;
   va_start (args, msg);
@@ -157,7 +157,7 @@ gzochid_tx_err (gzochid_application_context *context, char *msg, ...)
 }
 
 void
-gzochid_tx_warning (gzochid_application_context *context, char *msg, ...)
+gzochid_tx_warning (GzochidApplicationContext *context, char *msg, ...)
 {
   va_list args;
   va_start (args, msg);
@@ -166,7 +166,7 @@ gzochid_tx_warning (gzochid_application_context *context, char *msg, ...)
 }
 
 void
-gzochid_tx_notice (gzochid_application_context *context, char *msg, ...)
+gzochid_tx_notice (GzochidApplicationContext *context, char *msg, ...)
 {
   va_list args;
   va_start (args, msg);
@@ -175,7 +175,7 @@ gzochid_tx_notice (gzochid_application_context *context, char *msg, ...)
 }
 
 void
-gzochid_tx_info (gzochid_application_context *context, char *msg, ...)
+gzochid_tx_info (GzochidApplicationContext *context, char *msg, ...)
 {
   va_list args;
   va_start (args, msg);
@@ -184,7 +184,7 @@ gzochid_tx_info (gzochid_application_context *context, char *msg, ...)
 }
 
 void
-gzochid_tx_debug (gzochid_application_context *context, char *msg, ...)
+gzochid_tx_debug (GzochidApplicationContext *context, char *msg, ...)
 {
   va_list args;
   va_start (args, msg);

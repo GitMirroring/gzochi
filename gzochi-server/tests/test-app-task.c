@@ -16,11 +16,13 @@
  */
 
 #include <glib.h>
+#include <glib-object.h>
 #include <stddef.h>
 #include <stdlib.h>
 
 #include "app.h"
 #include "app-task.h"
+#include "auth_int.h"
 #include "event.h"
 #include "game.h"
 #include "gzochid-auth.h"
@@ -28,36 +30,37 @@
 #include "task.h"
 #include "tx.h"
 
-/* Fake implementations to avoid having to pull in `app.o'. */
-
-gzochid_application_context *
-gzochid_application_context_new ()
-{
-  gzochid_application_context *app_context = calloc
-    (1, sizeof (gzochid_application_context));
-  
-  app_context->event_source = gzochid_event_source_new ();
-
-  return app_context;
+void
+gzochid_mock_application_install_properties (GObjectClass *object_class)
+{ 
+  g_object_class_install_property
+    (object_class, 1, g_param_spec_boxed
+     ("event-source", "event-source", "event-source", G_TYPE_SOURCE,
+      G_PARAM_READWRITE));
+  g_object_class_install_property
+    (object_class, 2, g_param_spec_object
+     ("task-queue", "task-queue", "task-queue", G_TYPE_OBJECT,
+      G_PARAM_READWRITE));
 }
 
-void
-gzochid_application_context_free (gzochid_application_context *app_context)
+gzochid_auth_identity *
+gzochid_application_context_resolve_identity
+(GzochidApplicationContext *app_context, char *name)
 {
-  g_source_unref ((GSource *) app_context->event_source);
-  free (app_context);
+  return gzochid_auth_identity_new (name);
 }
 
 static void
-null_worker (gzochid_application_context *context,
+null_worker (GzochidApplicationContext *context,
 	     gzochid_auth_identity *identity, gpointer data)
 {
 }
-  
+
 static void
 test_application_task_ref ()
 {
-  gzochid_application_context *context = gzochid_application_context_new ();
+  GzochidApplicationContext *context = g_object_new
+    (GZOCHID_TYPE_APPLICATION_CONTEXT, NULL);
   gzochid_auth_identity *identity = gzochid_auth_identity_new ("test");
   gzochid_application_task *task =
     gzochid_application_task_new (context, identity, null_worker, NULL);
@@ -68,7 +71,7 @@ test_application_task_ref ()
   gzochid_application_task_unref (task);
   gzochid_auth_identity_unref (identity);
 
-  gzochid_application_context_free (context);
+  g_object_unref (context);
 }
 
 void
@@ -95,7 +98,7 @@ struct _app_task_fixture
   gzochid_application_task *catch_task;
   gzochid_application_task *cleanup_task;
 
-  gzochid_application_context *context;
+  GzochidApplicationContext *context;
   gzochid_auth_identity *identity;
 };
 
@@ -121,7 +124,7 @@ static gzochid_transaction_participant test_participant =
   { "test-participant", prepare, commit, rollback };
 
 static void
-execute_success (gzochid_application_context *context,
+execute_success (GzochidApplicationContext *context,
 		 gzochid_auth_identity *identity, gpointer data)
 {
   app_task_fixture *fixture = data;
@@ -130,7 +133,7 @@ execute_success (gzochid_application_context *context,
 }
 
 static void
-execute_failure (gzochid_application_context *context,
+execute_failure (GzochidApplicationContext *context,
 		 gzochid_auth_identity *identity, gpointer data)
 {
   app_task_fixture *fixture = data;
@@ -141,7 +144,7 @@ execute_failure (gzochid_application_context *context,
 }
 
 static void
-catch (gzochid_application_context *context, gzochid_auth_identity *identity,
+catch (GzochidApplicationContext *context, gzochid_auth_identity *identity,
        gpointer data)
 {
   app_task_fixture *fixture = data;
@@ -150,7 +153,7 @@ catch (gzochid_application_context *context, gzochid_auth_identity *identity,
 }
 
 static void
-cleanup (gzochid_application_context *context, gzochid_auth_identity *identity,
+cleanup (GzochidApplicationContext *context, gzochid_auth_identity *identity,
 	 gpointer data)
 {
   app_task_fixture *fixture = data;
@@ -161,11 +164,19 @@ cleanup (gzochid_application_context *context, gzochid_auth_identity *identity,
 static void
 app_task_fixture_set_up (app_task_fixture *fixture, gconstpointer user_data)
 {
+  gzochid_event_source *event_source = gzochid_event_source_new ();
+  GObject *mock_task_queue = g_object_new (G_TYPE_OBJECT, NULL);
+  
   fixture->task_attempts = 0;
   fixture->catch_invocations = 0;
   fixture->cleanup_invocations = 0;
 
-  fixture->context = gzochid_application_context_new ();
+  fixture->context = g_object_new
+    (GZOCHID_TYPE_APPLICATION_CONTEXT,
+     "event-source", event_source,
+     "task-queue", mock_task_queue,
+     NULL);
+  
   fixture->identity = gzochid_auth_identity_new ("[TEST]");
   
   fixture->success_task = gzochid_application_task_new
@@ -176,6 +187,9 @@ app_task_fixture_set_up (app_task_fixture *fixture, gconstpointer user_data)
     (fixture->context, fixture->identity, catch, fixture);
   fixture->cleanup_task = gzochid_application_task_new
     (fixture->context, fixture->identity, cleanup, fixture);
+
+  g_source_unref ((GSource *) event_source);
+  g_object_unref (mock_task_queue);
 }
 
 static void
@@ -187,7 +201,7 @@ app_task_fixture_tear_down (app_task_fixture *fixture, gconstpointer user_data)
   gzochid_application_task_free (fixture->cleanup_task);
 
   gzochid_auth_identity_unref (fixture->identity);
-  gzochid_application_context_free (fixture->context);
+  g_object_unref (fixture->context);
 }
 
 static void

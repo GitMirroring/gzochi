@@ -26,6 +26,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "app-factory.h"
 #include "app-store.h"
 #include "config.h"
 #include "data.h"
@@ -82,56 +83,28 @@ create_session_handlers (void *arg)
 }
 
 static void
-application_context_init (gzochid_application_context *context)
-{
-  context->descriptor = g_object_new
-    (GZOCHID_TYPE_APPLICATION_DESCRIPTOR, NULL);
-  context->descriptor->name = strdup ("test");
-  context->descriptor->deployment_root = strdup ("/");
-  
-  context->store = gzochid_application_store_open
-    (&gzochid_storage_engine_interface_mem, "/dev/null",
-     gzochid_storage_oid_strategy_new
-     (&gzochid_storage_engine_interface_mem, "/dev/null"));
-
-  context->identity_cache = gzochid_auth_identity_cache_new ();
-}
-
-static void
-application_context_clear (gzochid_application_context *context)
-{
-  g_object_unref (context->descriptor);
-
-  if (context->metaclient != NULL)
-    g_object_unref (context->metaclient);
-
-  gzochid_oid_allocation_strategy_free (context->store->oid_strategy);
-  gzochid_application_store_close (context->store);
-
-  gzochid_auth_identity_cache_destroy (context->identity_cache);
-}
-
-static void
-persist_callback (gzochid_application_context *context,
+persist_callback (GzochidApplicationContext *context,
 		  gzochid_application_callback *callback, guint64 key)
 {
   GByteArray *callback_str = g_byte_array_new ();
   SCM scm_callback = gzochid_scheme_create_callback
     (callback, SCM_BOOL_F, NULL);
   GError *err = NULL;
+  gzochid_application_store *app_store = NULL;
   gzochid_storage_transaction *tx = NULL;
   guint64 encoded_oid = gzochid_util_encode_oid (key);
   
   gzochid_scheme_data_serialization.serializer
     (context, scm_callback, callback_str, &err);
 
-  tx = gzochid_storage_engine_interface_mem.transaction_begin
-    (context->store->storage_context);
-  gzochid_storage_engine_interface_mem.transaction_put
-    (tx, context->store->oids, (char *) &encoded_oid, sizeof (guint64),
+  g_object_get (context, "app-store", &app_store, NULL);
+  
+  tx = app_store->iface->transaction_begin (app_store->storage_context);
+  app_store->iface->transaction_put
+    (tx, app_store->oids, (char *) &encoded_oid, sizeof (guint64),
      (char *) callback_str->data, callback_str->len);
-  gzochid_storage_engine_interface_mem.transaction_prepare (tx);
-  gzochid_storage_engine_interface_mem.transaction_commit (tx);
+  app_store->iface->transaction_prepare (tx);
+  app_store->iface->transaction_commit (tx);
 
   callback->scm_oid = key;
   
@@ -142,7 +115,7 @@ static void
 sweep_client_session_rollback_nonretryable_transactional (gpointer data)
 {
   GError *err = NULL;
-  gzochid_application_context *context = data;
+  GzochidApplicationContext *context = data;
     
   gzochid_sweep_client_sessions (context, &err);
 
@@ -151,7 +124,7 @@ sweep_client_session_rollback_nonretryable_transactional (gpointer data)
 }
 
 static gzochid_client_session *
-create_session (gzochid_application_context *context,
+create_session (GzochidApplicationContext *context,
 		gzochid_auth_identity *identity, guint64 session_oid)
 {
   GList *test_module = g_list_append (NULL, "test");
@@ -166,7 +139,8 @@ create_session (gzochid_application_context *context,
 
   guint64 disconnected_callback_arg_oid, received_message_callback_arg_oid;
   
-  gzochid_client_session_handler handler;   
+  gzochid_client_session_handler handler;
+  gzochid_application_store *app_store = NULL;
   gzochid_storage_transaction *tx = NULL;
   
   received_message_callback = gzochid_application_callback_new
@@ -184,21 +158,21 @@ create_session (gzochid_application_context *context,
   gzochid_client_session_serialization.serializer
     (context, session, serialized_session, NULL);
 
-  tx = gzochid_storage_engine_interface_mem.transaction_begin
-    (context->store->storage_context);
-
-  gzochid_storage_engine_interface_mem.transaction_put
-    (tx, context->store->oids, (char *) &encoded_session_oid, sizeof (guint64),
+  g_object_get (context, "app-store", &app_store, NULL);
+  tx = app_store->iface->transaction_begin (app_store->storage_context);
+  
+  app_store->iface->transaction_put
+    (tx, app_store->oids, (char *) &encoded_session_oid, sizeof (guint64),
      (char *) serialized_session->data, serialized_session->len);
 
   g_string_append_printf (binding, "%" G_GUINT64_FORMAT, session_oid);
   
-  gzochid_storage_engine_interface_mem.transaction_put
-    (tx, context->store->names, binding->str, 12, (char *) &encoded_session_oid,
+  app_store->iface->transaction_put
+    (tx, app_store->names, binding->str, 12, (char *) &encoded_session_oid,
      sizeof (guint64));
 
-  gzochid_storage_engine_interface_mem.transaction_prepare (tx);
-  gzochid_storage_engine_interface_mem.transaction_commit (tx);
+  app_store->iface->transaction_prepare (tx);
+  app_store->iface->transaction_commit (tx);
 
   g_byte_array_unref (serialized_session);
   
@@ -214,13 +188,9 @@ create_session (gzochid_application_context *context,
 static void
 test_sweep_client_session_rollback_nonretryable ()
 {
-  gzochid_application_context *context = gzochid_application_context_new ();
+  GzochidApplicationContext *context = gzochid_create_test_application ();
   gzochid_auth_identity *identity = gzochid_auth_identity_new ("test");
   gzochid_client_session *session = NULL;
-
-  /* Context and test setup. */
-  
-  application_context_init (context);
 
   /* Execute the body of the test in a transaction. */
 
@@ -233,16 +203,15 @@ test_sweep_client_session_rollback_nonretryable ()
 
   gzochid_auth_identity_unref (identity);
   gzochid_client_session_free (session);
-  
-  application_context_clear (context);
-  gzochid_application_context_free (context);
+
+  g_object_unref (context);
 }
 
 struct _metaclient_fixture
 {
-  GzochidResolutionContext *resolution_context;
+  GzochidResolutionContext *resolution_context;  
   GzochidMetaClient *metaclient;
-
+  
   GzochidSocketServer *socket_server;
   gzochid_server_socket *server_socket;
   
@@ -329,7 +298,7 @@ metaclient_fixture_setup (metaclient_fixture *fixture, gconstpointer user_data)
 
   fixture->resolution_context = g_object_new
     (GZOCHID_TYPE_RESOLUTION_CONTEXT, NULL);
-  
+
   gzochid_resolver_provide
     (fixture->resolution_context, G_OBJECT (configuration), NULL);
   
@@ -357,18 +326,17 @@ metaclient_fixture_setup (metaclient_fixture *fixture, gconstpointer user_data)
   g_key_file_set_value
     (key_file, "metaserver", "server.address", server_address);
 
-  g_free (server_address);
+  g_free (server_address);  
 
   fixture->metaclient = gzochid_resolver_require_full
     (fixture->resolution_context, GZOCHID_TYPE_META_CLIENT, NULL);
-  
+
   gzochid_metaclient_start (fixture->metaclient, NULL);
 
   set_timeout (fixture, 1000);
   g_main_loop_run (fixture->socket_server->main_loop);
   discard_login (fixture);
-  
-  g_object_unref (configuration);
+
   g_key_file_unref (key_file);
 }
 
@@ -386,7 +354,7 @@ metaclient_fixture_teardown (metaclient_fixture *fixture,
 }
 
 static gzochid_client_session *
-get_session (gzochid_application_context *context, guint64 session_oid)
+get_session (GzochidApplicationContext *context, guint64 session_oid)
 {
   gzochid_data_managed_reference *ref = gzochid_data_create_reference_to_oid
     (context, &gzochid_client_session_serialization, session_oid);
@@ -395,9 +363,28 @@ get_session (gzochid_application_context *context, guint64 session_oid)
 }
 
 static void
+stub_application_store (gzochid_application_store *app_store)
+{
+  app_store->iface->close_store (app_store->oids);
+  app_store->iface->close_store (app_store->names);
+  app_store->iface->close_context (app_store->storage_context);
+
+  gzochid_oid_allocation_strategy_free (app_store->oid_strategy);
+
+  app_store->iface = &gzochid_storage_engine_interface_mem;
+  app_store->storage_context = app_store->iface->initialize ("/tmp");
+  app_store->oids = app_store->iface->open
+    (app_store->storage_context, "oids", 0);
+  app_store->names = app_store->iface->open
+    (app_store->storage_context, "names", 0);
+  app_store->oid_strategy = gzochid_storage_oid_strategy_new
+    (app_store->iface, "/tmp");
+}
+
+static void
 forward_disconnect_transactional (gpointer data)
 {
-  gzochid_application_context *context = data;
+  GzochidApplicationContext *context = data;
   gzochid_client_session *session = get_session (context, 2);
 
   gzochid_client_session_disconnect (context, session);
@@ -407,17 +394,15 @@ static void
 test_metaclient_forward_disconnect (metaclient_fixture *fixture,
 				    gconstpointer user_data)
 {
-  gzochid_application_context *context = gzochid_application_context_new ();
+  GzochidApplicationContext *context =
+    gzochid_create_test_application_with_context (fixture->resolution_context);
   gzochid_auth_identity *identity = gzochid_auth_identity_new ("test");
   gzochid_client_session *session = NULL;
+  gzochid_application_store *app_store = NULL;
 
-  /* Context and test setup. */
+  g_object_get (context, "app-store", &app_store, NULL);
+  stub_application_store (app_store);
   
-  application_context_init (context);
-  context->metaclient = g_object_ref (fixture->metaclient);
-  
-  /* Execute the body of the test in a transaction. */
-
   session = create_session (context, identity, 2);
   gzochid_transaction_execute (forward_disconnect_transactional, context);
 
@@ -433,15 +418,13 @@ test_metaclient_forward_disconnect (metaclient_fixture *fixture,
   
   gzochid_client_session_free (session);
   gzochid_auth_identity_unref (identity);
-
-  application_context_clear (context);
-  gzochid_application_context_free (context);
+  g_object_unref (context);
 }
 
 static void
 forward_message_transactional (gpointer data)
 {
-  gzochid_application_context *context = data;
+  GzochidApplicationContext *context = data;
   gzochid_client_session *session = get_session (context, 2);
 
   gzochid_client_session_send_message (context, session, "foo", 4);
@@ -451,14 +434,14 @@ static void
 test_metaclient_forward_message (metaclient_fixture *fixture,
 				 gconstpointer user_data)
 {
-  gzochid_application_context *context = gzochid_application_context_new ();
+  GzochidApplicationContext *context =
+    gzochid_create_test_application_with_context (fixture->resolution_context);
   gzochid_auth_identity *identity = gzochid_auth_identity_new ("test");
   gzochid_client_session *session = NULL;
-  
-  /* Context and test setup. */
-  
-  application_context_init (context);
-  context->metaclient = g_object_ref (fixture->metaclient);
+  gzochid_application_store *app_store = NULL;
+
+  g_object_get (context, "app-store", &app_store, NULL);
+  stub_application_store (app_store);
   
   /* Execute the body of the test in a transaction. */
 
@@ -478,8 +461,7 @@ test_metaclient_forward_message (metaclient_fixture *fixture,
   gzochid_client_session_free (session);
   gzochid_auth_identity_unref (identity);
 
-  application_context_clear (context);
-  gzochid_application_context_free (context);
+  g_object_unref (context);
 }
 
 static void

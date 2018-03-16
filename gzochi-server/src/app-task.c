@@ -1,5 +1,5 @@
 /* app-task.c: Support for application-bound transactional task execution
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -17,6 +17,7 @@
 
 #include <assert.h>
 #include <glib.h>
+#include <glib-object.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <sys/time.h>
@@ -25,6 +26,7 @@
 #include "app-task.h"
 #include "auth_int.h"
 #include "context.h"
+#include "event.h"
 #include "game.h"
 #include "gzochid-auth.h"
 #include "io.h"
@@ -36,7 +38,7 @@
 
 struct _gzochid_event_transaction_context
 {
-  gzochid_application_context *app_context;
+  GzochidApplicationContext *app_context;
   guint64 start_time;
 };
 
@@ -44,7 +46,7 @@ typedef struct _gzochid_event_transaction_context
 gzochid_event_transaction_context;
 
 gzochid_application_task *
-gzochid_application_task_new (gzochid_application_context *context,
+gzochid_application_task_new (GzochidApplicationContext *context,
 			      gzochid_auth_identity *identity, 
 			      gzochid_application_worker worker, gpointer data)
 {
@@ -143,7 +145,7 @@ transactional_task_worker (gpointer data)
 {
   void **args = data;
   
-  gzochid_application_context *context = args[0];
+  GzochidApplicationContext *context = args[0];
   gzochid_auth_identity *identity = args[1];
   gzochid_application_task *task = args[2];
   
@@ -152,7 +154,7 @@ transactional_task_worker (gpointer data)
 
 void 
 gzochid_application_transactional_task_worker 
-(gzochid_application_context *context, gzochid_auth_identity *identity, 
+(GzochidApplicationContext *context, gzochid_auth_identity *identity, 
  gpointer data)
 {
   void *args[3];
@@ -172,15 +174,23 @@ gzochid_application_transactional_task_worker
 }
 
 static gzochid_event_transaction_context *
-create_transaction_context (gzochid_application_context *app_context)
+create_transaction_context (GzochidApplicationContext *app_context)
 {
   gzochid_event_transaction_context *tx_context = 
     malloc (sizeof (gzochid_event_transaction_context));
 
-  tx_context->app_context = app_context;
+  tx_context->app_context = g_object_ref (app_context);
   tx_context->start_time = g_get_monotonic_time ();
 
   return tx_context;
+}
+
+static void
+transaction_context_free (gzochid_event_transaction_context *tx_context)
+{
+  g_object_unref (tx_context->app_context);
+
+  free (tx_context);
 }
 
 static int 
@@ -194,14 +204,18 @@ event_commit (gpointer data)
 {
   gzochid_event_transaction_context *tx_context = data;
   guint64 duration_us = g_get_monotonic_time () - tx_context->start_time;
-  
+  gzochid_event_source *event_source = NULL;
+
+  g_object_get (tx_context->app_context, "event-source", &event_source, NULL);
+    
   gzochid_event_dispatch
-    (tx_context->app_context->event_source,
+    (event_source,
      g_object_new (GZOCHID_TYPE_TRANSACTION_EVENT,
 		   "type", TRANSACTION_COMMIT, "duration-us", duration_us,
 		   NULL));
 
-  free (tx_context);
+  g_source_unref ((GSource *) event_source);
+  transaction_context_free (tx_context);
 }
 
 static void 
@@ -209,21 +223,25 @@ event_rollback (gpointer data)
 {
   gzochid_event_transaction_context *tx_context = data;
   guint64 duration_us = g_get_monotonic_time () - tx_context->start_time;
-  
+  gzochid_event_source *event_source = NULL;
+
+  g_object_get (tx_context->app_context, "event-source", &event_source, NULL);
+
   gzochid_event_dispatch
-    (tx_context->app_context->event_source,
+    (event_source,
      g_object_new (GZOCHID_TYPE_TRANSACTION_EVENT,
 		   "type", TRANSACTION_ROLLBACK, "duration-us", duration_us,
 		   NULL));
 
-  free (tx_context);
+  g_source_unref ((GSource *) event_source);
+  transaction_context_free (tx_context);
 }
 
 static gzochid_transaction_participant 
 event_participant = { "event", event_prepare, event_commit, event_rollback };
 
 static void 
-join_transaction (gzochid_application_context *context)
+join_transaction (GzochidApplicationContext *context)
 {
   if (!gzochid_transaction_active ()
       || gzochid_transaction_context (&event_participant) == NULL)
@@ -238,21 +256,26 @@ static void
 event_func_wrapper (gpointer data)
 {
   gpointer *args = data;
-  gzochid_application_context *context = args[0];
+  GzochidApplicationContext *context = args[0];
   void (*func) (gpointer) = (void (*) (gpointer)) args[1];
   gpointer func_data = args[2];
-  
+
+  gzochid_event_source *event_source = NULL;
+
   join_transaction (context);
 
+  g_object_get (context, "event-source", &event_source, NULL);
+  
   gzochid_event_dispatch
-    (context->event_source,
-     g_object_new (GZOCHID_TYPE_EVENT, "type", TRANSACTION_START, NULL));
-     
+    (event_source, g_object_new
+     (GZOCHID_TYPE_EVENT, "type", TRANSACTION_START, NULL));
+
+  g_source_unref ((GSource *) event_source);
   func (func_data);  
 }
 
 gzochid_transaction_result 
-gzochid_application_transaction_execute (gzochid_application_context *context, 
+gzochid_application_transaction_execute (GzochidApplicationContext *context, 
 					 void (*func) (gpointer), gpointer data)
 {
   gpointer args[3];
@@ -266,7 +289,7 @@ gzochid_application_transaction_execute (gzochid_application_context *context,
 
 gzochid_transaction_result 
 gzochid_application_transaction_execute_timed 
-(gzochid_application_context *context, void (*func) (gpointer), gpointer data,
+(GzochidApplicationContext *context, void (*func) (gpointer), gpointer data,
  struct timeval timeout)
 {
   gpointer args[3];
@@ -280,7 +303,7 @@ gzochid_application_transaction_execute_timed
 
 void 
 gzochid_application_reexecuting_transactional_task_worker 
-(gzochid_application_context *app_context, gzochid_auth_identity *identity, 
+(GzochidApplicationContext *app_context, gzochid_auth_identity *identity, 
  gpointer data)
 {
   gzochid_transactional_application_task_execution *execution = data;
@@ -317,7 +340,7 @@ gzochid_application_reexecuting_transactional_task_worker
 
 void 
 gzochid_application_resubmitting_transactional_task_worker 
-(gzochid_application_context *app_context, gzochid_auth_identity *identity, 
+(GzochidApplicationContext *app_context, gzochid_auth_identity *identity, 
  gpointer data)
 {
   gboolean resubmitting_execution = FALSE;
@@ -363,12 +386,15 @@ gzochid_application_resubmitting_transactional_task_worker
   if (application_task != NULL)
     {
       gzochid_task task;
+      GzochidTaskQueue *task_queue = NULL;
 
       task.worker = gzochid_application_task_thread_worker;
       task.data = application_task;
       gettimeofday (&task.target_execution_time, NULL);
-      
-      gzochid_schedule_submit_task (app_context->task_queue, &task);
+
+      g_object_get (app_context, "task-queue", &task_queue, NULL);
+      gzochid_schedule_submit_task (task_queue, &task);
+      g_object_unref (task_queue);
     }
 }
 

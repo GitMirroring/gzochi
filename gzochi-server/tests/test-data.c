@@ -16,14 +16,17 @@
  */
 
 #include <glib.h>
+#include <libguile.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "app.h"
+#include "app-factory.h"
 #include "app-store.h"
 #include "data.h"
 #include "game.h"
+#include "guile.h"
 #include "io.h"
 #include "oids.h"
 #include "oids-storage.h"
@@ -44,27 +47,27 @@ allocate_fail (gpointer data, gzochid_data_oids_block *block, GError **err)
 
 static void 
 test_serializer 
-(gzochid_application_context *context, void *ptr, GByteArray *out, GError **err)
+(GzochidApplicationContext *context, void *ptr, GByteArray *out, GError **err)
 {
   serialized = TRUE;
 }
 
 static void 
 test_failure_serializer
-(gzochid_application_context *context, void *ptr, GByteArray *out, GError **err)
+(GzochidApplicationContext *context, void *ptr, GByteArray *out, GError **err)
 {
   g_set_error (err, GZOCHID_IO_ERROR, GZOCHID_IO_ERROR_SERIALIZATION,
 	       "Failed to serialize record.");
 }
 
 static void *test_deserializer 
-(gzochid_application_context *context, GByteArray *in, GError **err)
+(GzochidApplicationContext *context, GByteArray *in, GError **err)
 {
   deserialized = TRUE;
   return g_string_new_len (in->data, in->len);
 }
 
-static void test_finalizer (gzochid_application_context *context, void *ptr)
+static void test_finalizer (GzochidApplicationContext *context, void *ptr)
 {
   g_string_free ((GString *) ptr, TRUE);
   finalized = TRUE;
@@ -87,7 +90,7 @@ reset_serialization_state ()
 static void 
 fetch_reference (gpointer data)
 {
-  gzochid_application_context *context = data;
+  GzochidApplicationContext *context = data;
   gzochid_data_managed_reference *ref = NULL;
 
   ref = gzochid_data_create_reference_to_oid (context, &test_serialization, 0);
@@ -95,35 +98,11 @@ fetch_reference (gpointer data)
 }
 
 static void
-application_context_init_full (gzochid_application_context *context,
-			       gzochid_oid_allocation_strategy *strategy)
-{
-  context->store = gzochid_application_store_open
-    (&gzochid_storage_engine_interface_mem, "/dev/null", strategy);
-}
-
-static void 
-application_context_init (gzochid_application_context *context)
-{
-  context->store = gzochid_application_store_open
-    (&gzochid_storage_engine_interface_mem, "/dev/null",
-     gzochid_storage_oid_strategy_new
-     (&gzochid_storage_engine_interface_mem, "/dev/null"));
-}
-
-static void
-application_context_shutdown (gzochid_application_context *context)
-{
-  gzochid_oid_allocation_strategy_free (context->store->oid_strategy);
-  gzochid_application_store_close (context->store);
-}
-
-static void
 data_reference_by_ptr_success_inner (gpointer data)
 {
   GError *err = NULL;
   GString *str = g_string_new ("test-string");
-  gzochid_application_context *context = data;
+  GzochidApplicationContext *context = data;
   gzochid_data_managed_reference *ref = gzochid_data_create_reference
     (context, &test_serialization, str, &err);
 
@@ -134,20 +113,20 @@ data_reference_by_ptr_success_inner (gpointer data)
 static void
 test_data_reference_by_ptr_success ()
 {
-  gzochid_application_context *context = gzochid_application_context_new ();
+  GzochidApplicationContext *context = gzochid_create_test_application ();
+  gzochid_application_store *app_store = NULL;
   gzochid_storage_transaction *tx = NULL;  
 
-  application_context_init (context);
-
+  g_object_get (context, "app-store", &app_store, NULL);
+  
   tx = gzochid_storage_engine_interface_mem.transaction_begin
-    (context->store->storage_context);
+    (app_store->storage_context);
   
   gzochid_transaction_execute
     (data_reference_by_ptr_success_inner, context);
   gzochid_storage_engine_interface_mem.transaction_rollback (tx);  
 
-  application_context_shutdown (context);
-  gzochid_application_context_free (context);
+  g_object_unref (context);
 }
 
 static void
@@ -155,7 +134,7 @@ data_reference_by_ptr_failure_oids_inner (gpointer data)
 {
   GError *err = NULL;
   GString *str = g_string_new ("test-string");
-  gzochid_application_context *context = data;
+  GzochidApplicationContext *context = data;
   gzochid_data_managed_reference *ref = gzochid_data_create_reference
     (context, &test_serialization, str, &err);
 
@@ -164,44 +143,50 @@ data_reference_by_ptr_failure_oids_inner (gpointer data)
 
   g_string_free (str, TRUE);
   g_error_free (err);
-  
 }
 
 static void
 test_data_reference_by_ptr_failure_oids ()
 {
-  gzochid_application_context *context = gzochid_application_context_new ();
-  gzochid_storage_transaction *tx = NULL;
+  GzochidApplicationContext *context = gzochid_create_test_application ();
+  gzochid_application_store *app_store = NULL;
+  gzochid_storage_transaction *tx = NULL;  
 
-  application_context_init_full
-    (context, gzochid_oid_allocation_strategy_new (allocate_fail, NULL, NULL));
+  g_object_get (context, "app-store", &app_store, NULL);
 
+  /* Swap in a mock oid allocation strategy. */
+  
+  gzochid_oid_allocation_strategy_free (app_store->oid_strategy);
+  app_store->oid_strategy = gzochid_oid_allocation_strategy_new
+    (allocate_fail, NULL, NULL);
+  
   tx = gzochid_storage_engine_interface_mem.transaction_begin
-    (context->store->storage_context);
+    (app_store->storage_context);
   
   gzochid_transaction_execute
     (data_reference_by_ptr_failure_oids_inner, context);
   gzochid_storage_engine_interface_mem.transaction_rollback (tx);  
 
-  application_context_shutdown (context);
-  gzochid_application_context_free (context);
+  g_object_unref (context);
 }
 
 static void
 test_data_reference_finalize ()
 {
-  gzochid_application_context *context = gzochid_application_context_new ();
+  GzochidApplicationContext *context = gzochid_create_test_application ();
+  gzochid_application_store *app_store = NULL;
   gzochid_storage_transaction *tx = NULL;
   guint64 zero = 0;
-  
-  application_context_init (context);
+
+  g_object_get (context, "app-store", &app_store, NULL);
+
   reset_serialization_state ();
 
   tx = gzochid_storage_engine_interface_mem.transaction_begin
-    (context->store->storage_context);
+    (app_store->storage_context);
 
   gzochid_storage_engine_interface_mem.transaction_put 
-    (tx, context->store->oids, (char *) &zero, sizeof (guint64), "foo", 4);
+    (tx, app_store->oids, (char *) &zero, sizeof (guint64), "foo", 4);
 
   gzochid_storage_engine_interface_mem.transaction_prepare (tx);  
   gzochid_storage_engine_interface_mem.transaction_commit (tx);  
@@ -212,15 +197,14 @@ test_data_reference_finalize ()
   g_assert (deserialized);
   g_assert (finalized);
 
-  application_context_shutdown (context);
-  gzochid_application_context_free (context);
+  g_object_unref (context);
 }
 
 static void
 flush_reference_failure (gpointer data)
 {
   GString *str = g_string_new ("test-string");
-  gzochid_application_context *context = data;
+  GzochidApplicationContext *context = data;
 
   gzochid_data_create_reference
     (context, &test_serialization_failure_serializer, str, NULL);
@@ -229,10 +213,9 @@ flush_reference_failure (gpointer data)
 static void
 test_data_transaction_prepare_flush_reference_failure ()
 {
-  gzochid_application_context *context = gzochid_application_context_new ();
+  GzochidApplicationContext *context = gzochid_create_test_application ();
   gzochid_transaction_result result;
 
-  application_context_init (context);
   reset_serialization_state ();
   result = gzochid_transaction_execute (flush_reference_failure, context);
 
@@ -242,15 +225,14 @@ test_data_transaction_prepare_flush_reference_failure ()
   g_assert (!deserialized);
   g_assert (finalized);  
 
-  application_context_shutdown (context);
-  gzochid_application_context_free (context);
+  g_object_unref (context);
 }
 
 static void 
 binding_exists_timed_out (gpointer data)
 {
   GError *error = NULL;
-  gzochid_application_context *context = data;
+  GzochidApplicationContext *context = data;
   gboolean exists = gzochid_data_binding_exists (context, "test", &error);
 
   g_assert (! exists);
@@ -262,16 +244,15 @@ static
 void test_data_transaction_timeout ()
 {
   struct timeval tm = { 0, 0 };
-  gzochid_application_context *context = gzochid_application_context_new ();
+  GzochidApplicationContext *context = gzochid_create_test_application ();
 
-  application_context_init (context);
   gzochid_transaction_execute_timed (binding_exists_timed_out, context, tm);
-  application_context_shutdown (context);
-  gzochid_application_context_free (context);
+
+  g_object_unref (context);
 }
 
-int 
-main (int argc, char *argv[])
+static void
+inner_main (void *data, int argc, char *argv[])
 {
   g_test_init (&argc, &argv, NULL);
 
@@ -284,5 +265,14 @@ main (int argc, char *argv[])
 		   test_data_transaction_prepare_flush_reference_failure);
   g_test_add_func ("/data/transaction/timeout", test_data_transaction_timeout);
 
-  return g_test_run ();
+  gzochid_guile_init ();
+  exit (g_test_run ());
+}
+
+int
+main (int argc, char *argv[])
+{
+  scm_boot_guile (argc, argv, inner_main, NULL);
+
+  return 0;
 }

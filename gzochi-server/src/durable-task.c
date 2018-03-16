@@ -1,5 +1,5 @@
 /* durable-task.c: Persistent task management routines for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -27,6 +27,7 @@
 #include "data.h"
 #include "durable-task.h"
 #include "gzochid-auth.h"
+#include "schedule.h"
 #include "txlog.h"
 #include "util.h"
 
@@ -68,7 +69,7 @@ task_prepare (gpointer data)
 }
 
 static gzochid_task_transaction_context *
-create_transaction_context (gzochid_application_context *app_context)
+create_transaction_context (GzochidApplicationContext *app_context)
 {
   gzochid_task_transaction_context *tx_context = 
     calloc (1, sizeof (gzochid_task_transaction_context));
@@ -111,9 +112,12 @@ static void
 commit_scheduled_task (gpointer task, gpointer user_data)
 {
   gzochid_task_transaction_context *tx_context = user_data;
-  gzochid_application_context *context = tx_context->context;
+  GzochidApplicationContext *context = tx_context->context;
+  GzochidTaskQueue *task_queue = NULL;
 
-  gzochid_schedule_submit_task (context->task_queue, task);
+  g_object_get (context, "task-queue", &task_queue, NULL);  
+  gzochid_schedule_submit_task (task_queue, task);
+  g_object_unref (task_queue);
 }
 
 static void 
@@ -136,7 +140,7 @@ static gzochid_transaction_participant task_participant =
   { "task", task_prepare, task_commit, task_rollback };
 
 static gzochid_task_transaction_context *
-join_transaction (gzochid_application_context *context)
+join_transaction (GzochidApplicationContext *context)
 {
   gzochid_task_transaction_context *tx_context = NULL;
 
@@ -239,9 +243,9 @@ gzochid_durable_application_task_free (gzochid_durable_application_task *task)
   free (task);
 }
 
-gpointer 
-deserialize_durable_task_handle
-(gzochid_application_context *context, GByteArray *in, GError **err)
+static gpointer 
+deserialize_durable_task_handle (GzochidApplicationContext *context,
+				 GByteArray *in, GError **err)
 {
   gzochid_durable_application_task_handle *handle = 
     malloc (sizeof (gzochid_durable_application_task_handle));
@@ -276,10 +280,9 @@ deserialize_durable_task_handle
   return handle;
 }
 
-void 
-serialize_durable_task_handle
-(gzochid_application_context *context, gpointer data, GByteArray *out, 
- GError **err)
+static void 
+serialize_durable_task_handle (GzochidApplicationContext *context,
+			       gpointer data, GByteArray *out, GError **err)
 {
   gzochid_durable_application_task_handle *handle = data;
 
@@ -303,8 +306,7 @@ serialize_durable_task_handle
 }
 
 static void
-finalize_durable_task_handle (gzochid_application_context *context, 
-			      gpointer data)
+finalize_durable_task_handle (GzochidApplicationContext *context, gpointer data)
 {
   gzochid_durable_application_task_handle *handle = data;
 
@@ -324,14 +326,14 @@ gzochid_durable_application_task_handle_serialization =
   };
 
 static void durable_task_application_worker
-(gzochid_application_context *, gzochid_auth_identity *, gpointer);
+(GzochidApplicationContext *, gzochid_auth_identity *, gpointer);
 static void durable_task_catch_worker
-(gzochid_application_context *, gzochid_auth_identity *, gpointer);
+(GzochidApplicationContext *, gzochid_auth_identity *, gpointer);
 static void durable_task_cleanup_worker
-(gzochid_application_context *, gzochid_auth_identity *, gpointer);
+(GzochidApplicationContext *, gzochid_auth_identity *, gpointer);
 
 static void 
-remove_durable_task (gzochid_application_context *context, guint64 oid, 
+remove_durable_task (GzochidApplicationContext *context, guint64 oid, 
 		     GError **err)
 {
   GError *local_err = NULL;
@@ -378,7 +380,7 @@ create_pending_task_binding (guint64 oid)
 }
 
 void 
-gzochid_restart_tasks (gzochid_application_context *context)
+gzochid_restart_tasks (GzochidApplicationContext *context)
 {
   guint64 oid;
   GError *err = NULL;
@@ -479,7 +481,7 @@ gzochid_create_durable_application_task_handle
 }
  
 static void 
-durable_task_application_worker (gzochid_application_context *context, 
+durable_task_application_worker (GzochidApplicationContext *context, 
 				 gzochid_auth_identity *identity, gpointer data)
 {
   GError *err = NULL;
@@ -554,7 +556,7 @@ durable_task_application_worker (gzochid_application_context *context,
 }
 
 static void 
-durable_task_catch_worker (gzochid_application_context *context, 
+durable_task_catch_worker (GzochidApplicationContext *context, 
 			   gzochid_auth_identity *identity, gpointer data)
 {
   guint64 *oid = data;
@@ -562,7 +564,7 @@ durable_task_catch_worker (gzochid_application_context *context,
 }
 
 static void
-durable_task_cleanup_worker (gzochid_application_context *context,
+durable_task_cleanup_worker (GzochidApplicationContext *context,
 			     gzochid_auth_identity *identity, gpointer data)
 {
   g_free (data);
@@ -570,7 +572,7 @@ durable_task_cleanup_worker (gzochid_application_context *context,
 
 void 
 gzochid_schedule_durable_task 
-(gzochid_application_context *context, gzochid_auth_identity *identity,
+(GzochidApplicationContext *context, gzochid_auth_identity *identity,
  gzochid_application_task *task,
  gzochid_application_task_serialization *serialization, GError **err)
 {
@@ -580,7 +582,7 @@ gzochid_schedule_durable_task
 
 void 
 gzochid_schedule_delayed_durable_task
-(gzochid_application_context *context, gzochid_auth_identity *identity,
+(GzochidApplicationContext *context, gzochid_auth_identity *identity,
  gzochid_application_task *task, 
  gzochid_application_task_serialization *serialization, 
  struct timeval delay, GError **err)
@@ -598,7 +600,7 @@ gzochid_schedule_delayed_durable_task
 
 gzochid_periodic_task_handle *
 gzochid_schedule_periodic_durable_task 
-(gzochid_application_context *context, gzochid_auth_identity *identity, 
+(GzochidApplicationContext *context, gzochid_auth_identity *identity, 
  gzochid_application_task *task,
  gzochid_application_task_serialization *serialization, 
  struct timeval delay, struct timeval period, GError **err)
@@ -632,7 +634,7 @@ gzochid_schedule_periodic_durable_task
 }
 
 void gzochid_schedule_durable_task_handle
-(gzochid_application_context *app_context,
+(GzochidApplicationContext *app_context,
  gzochid_durable_application_task_handle *task_handle, GError **err)
 {
   guint64 *oid = NULL;
@@ -654,6 +656,9 @@ void gzochid_schedule_durable_task_handle
   gzochid_durable_application_task *durable_task = NULL;  
   gzochid_task_transaction_context *tx_context = NULL;
 
+  guint64 tx_timeout_ms = 0;
+  struct timeval tx_timeout;
+  
   /* The task handle pointer should already be cached in the current transaction
      since it must have been created and persisted via 
      `gzochid_create_durable_application_task_handle' or we are rescheduling an
@@ -694,8 +699,14 @@ void gzochid_schedule_durable_task_handle
     (app_context, task_handle->identity, durable_task_catch_worker, oid);
   cleanup_task = gzochid_application_task_new
     (app_context, task_handle->identity, durable_task_cleanup_worker, oid);
+
+  g_object_get (app_context, "tx-timeout", &tx_timeout_ms, NULL);
+
+  tx_timeout.tv_sec = tx_timeout_ms / 1000;
+  tx_timeout.tv_usec = (tx_timeout_ms % 1000) * 1000;
+
   execution = gzochid_transactional_application_task_timed_execution_new 
-    (transactional_task, catch_task, cleanup_task, app_context->tx_timeout);
+    (transactional_task, catch_task, cleanup_task, tx_timeout);
 
   /* Not necessary to hold a ref to these, as we've transferred them to the
      execution. */
@@ -747,7 +758,7 @@ typedef struct _task_chain_context task_chain_context;
 /* Serialization routines for the durable task chain context. */
 
 static void
-serialize_task_chain_context (gzochid_application_context *app_context,
+serialize_task_chain_context (GzochidApplicationContext *app_context,
 			      void *data, GByteArray *out, GError **err)
 {
   task_chain_context *chain_context = data;
@@ -757,7 +768,7 @@ serialize_task_chain_context (gzochid_application_context *app_context,
 }
 
 static void *
-deserialize_task_chain_context (gzochid_application_context *app_context,
+deserialize_task_chain_context (GzochidApplicationContext *app_context,
 				GByteArray *in, GError **err)
 {
   task_chain_context *chain_context = malloc (sizeof (task_chain_context));
@@ -775,8 +786,7 @@ deserialize_task_chain_context (gzochid_application_context *app_context,
 }
 
 static void
-finalize_task_chain_context (gzochid_application_context *app_context,
-			     void *data)
+finalize_task_chain_context (GzochidApplicationContext *app_context, void *data)
 {
   free (data);
 }
@@ -800,7 +810,7 @@ task_chain_context_serialization =
 */
 
 static void
-cleanup_coordinator_task (gzochid_application_context *app_context,
+cleanup_coordinator_task (GzochidApplicationContext *app_context,
 			  task_chain_context *task_chain_context)
 {
   GError *err = NULL;
@@ -858,7 +868,7 @@ cleanup_coordinator_task (gzochid_application_context *app_context,
    referenced by `coordinator_worker'. */   
 
 static void
-schedule_coordinator_task (gzochid_application_context *,
+schedule_coordinator_task (GzochidApplicationContext *,
 			   gzochid_auth_identity *, task_chain_context *);
 
 /* The coordinator worker task implementation. Deserializes the task chain
@@ -866,7 +876,7 @@ schedule_coordinator_task (gzochid_application_context *,
    there's more work to do) or cleans up the queue (if there isn't). */
 
 static void
-coordinator_worker (gzochid_application_context *app_context,
+coordinator_worker (GzochidApplicationContext *app_context,
 		    gzochid_auth_identity *identity, gpointer data)
 {
   GError *err = NULL;
@@ -1004,7 +1014,7 @@ coordinator_worker (gzochid_application_context *app_context,
 */
 
 static void
-coordinator_catch_worker (gzochid_application_context *app_context,
+coordinator_catch_worker (GzochidApplicationContext *app_context,
 			  gzochid_auth_identity *identity, gpointer data)
 {
   guint64 *oid = data;
@@ -1035,7 +1045,7 @@ coordinator_catch_worker (gzochid_application_context *app_context,
 */
 
 static void
-coordinator_cleanup_worker (gzochid_application_context *app_context,
+coordinator_cleanup_worker (GzochidApplicationContext *app_context,
 			    gzochid_auth_identity *identity, gpointer data)
 {
   g_free (data);
@@ -1046,7 +1056,7 @@ coordinator_cleanup_worker (gzochid_application_context *app_context,
    transaction commits successfully. */
 
 static void
-schedule_coordinator_task (gzochid_application_context *app_context,
+schedule_coordinator_task (GzochidApplicationContext *app_context,
 			   gzochid_auth_identity *identity,
 			   task_chain_context *chain_context)
 {
@@ -1068,6 +1078,9 @@ schedule_coordinator_task (gzochid_application_context *app_context,
 
   gzochid_task *task = NULL;
 
+  guint64 tx_timeout_ms = 0;
+  struct timeval tx_timeout;
+  
   if (err != NULL)
     {
       g_debug
@@ -1088,11 +1101,16 @@ schedule_coordinator_task (gzochid_application_context *app_context,
     (app_context, identity, coordinator_cleanup_worker, oid);
 
   /* ...and bundle them into an execution to facilitate retry. */
+
+  g_object_get (app_context, "tx-timeout", &tx_timeout_ms, NULL);
+
+  tx_timeout.tv_sec = tx_timeout_ms / 1000;
+  tx_timeout.tv_usec = (tx_timeout_ms % 1000) * 1000;
   
   coordinator_execution =
     gzochid_transactional_application_task_timed_execution_new
     (coordinator_main_task, coordinator_catch_task, coordinator_cleanup_task,
-     app_context->tx_timeout);
+     tx_timeout);
 
   /* Not necessary to hold a ref to these, as we've transferred them to the
      execution. */
@@ -1117,7 +1135,7 @@ schedule_coordinator_task (gzochid_application_context *app_context,
 }
 
 static void
-task_chain_bootstrap_worker (gzochid_application_context *app_context,
+task_chain_bootstrap_worker (GzochidApplicationContext *app_context,
 			     gzochid_auth_identity *identity, gpointer data)
 {
   schedule_coordinator_task (app_context, identity, data);
@@ -1126,15 +1144,15 @@ task_chain_bootstrap_worker (gzochid_application_context *app_context,
 /* Task serialization routines for the durable task chain bootstrap task. */
 
 static void
-serialize_task_chain_bootstrap_worker (gzochid_application_context *app_context,
+serialize_task_chain_bootstrap_worker (GzochidApplicationContext *app_context,
 				       gzochid_application_worker worker,
 				       GByteArray *out)
 {
 }
 
 static gzochid_application_worker
-deserialize_task_chain_bootstrap_worker
-(gzochid_application_context *app_context, GByteArray *in)
+deserialize_task_chain_bootstrap_worker (GzochidApplicationContext *app_context,
+					 GByteArray *in)
 {
   return task_chain_bootstrap_worker;
 }
@@ -1155,7 +1173,7 @@ gzochid_task_chain_bootstrap_task_serialization =
   };
 
 void
-gzochid_schedule_durable_task_chain (gzochid_application_context *app_context,
+gzochid_schedule_durable_task_chain (GzochidApplicationContext *app_context,
 				     gzochid_auth_identity *identity,
 				     gzochid_durable_queue *task_chain,
 				     GError **err)
@@ -1209,7 +1227,7 @@ gzochid_schedule_durable_task_chain (gzochid_application_context *app_context,
 }
 
 void 
-gzochid_cancel_periodic_task (gzochid_application_context *context, 
+gzochid_cancel_periodic_task (GzochidApplicationContext *context, 
 			      gzochid_periodic_task_handle *handle)
 {
   handle->repeats = FALSE;

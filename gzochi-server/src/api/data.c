@@ -1,5 +1,5 @@
 /* data.c: Primitive functions for user-facing gzochi data management API
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -34,7 +34,7 @@
 SCM_DEFINE (primitive_create_reference, "primitive-create-reference", 1, 0, 0, 
 	    (SCM obj), "Create a managed reference.")
 {
-  gzochid_application_context *context = 
+  GzochidApplicationContext *context =
     gzochid_api_ensure_current_application_context ();
   gzochid_scm_location_info *obj_loc = gzochid_scm_location_get (context, obj);
   gzochid_data_managed_reference *reference = gzochid_data_create_reference 
@@ -60,7 +60,7 @@ SCM_DEFINE (primitive_dereference, "primitive-dereference", 1, 0, 0, (SCM ref),
 	    "Dereference a managed reference.")
 {
   GError *err = NULL;
-  gzochid_application_context *context = 
+  GzochidApplicationContext *context =
     gzochid_api_ensure_current_application_context ();
   gzochid_data_managed_reference *reference = NULL;
   SCM ret = SCM_BOOL_F;
@@ -108,7 +108,7 @@ SCM_DEFINE (primitive_get_binding, "primitive-get-binding", 1, 0, 0, (SCM name),
 	    "Retrieve a managed record bound to a name.")
 {
   GError *err = NULL;
-  gzochid_application_context *context =
+  GzochidApplicationContext *context =
     gzochid_api_ensure_current_application_context ();
   
   char *cname = scm_to_locale_string (name);
@@ -156,7 +156,7 @@ SCM_DEFINE (primitive_set_binding_x, "primitive-set-binding!", 2, 0, 0,
 	    (SCM name, SCM obj), "Bind a managed record to a name.")
 {
   GError *err = NULL;
-  gzochid_application_context *context =
+  GzochidApplicationContext *context =
     gzochid_api_ensure_current_application_context ();
   char *cname = scm_to_locale_string (name);
   char *prefixed_name = prefix_name (cname);
@@ -193,7 +193,7 @@ SCM_DEFINE (primitive_remove_binding_x, "primitive-remove-binding!", 1, 0, 0,
 	    (SCM name), "Remove the binding for a name.")
 {
   GError *err = NULL;
-  gzochid_application_context *context =
+  GzochidApplicationContext *context =
     gzochid_api_ensure_current_application_context ();
   char *cname = scm_to_locale_string (name);
   char *prefixed_name = prefix_name (cname);
@@ -225,7 +225,7 @@ SCM_DEFINE (primitive_remove_binding_x, "primitive-remove-binding!", 1, 0, 0,
 SCM_DEFINE (primitive_remove_object_x, "primitive-remove-object!", 1, 0, 0,
 	    (SCM obj), "Remove a managed record from the data store.")
 {
-  gzochid_application_context *context =
+  GzochidApplicationContext *context =
     gzochid_api_ensure_current_application_context ();
   gzochid_scm_location_info *obj_loc = gzochid_scm_location_get (context, obj);
   gzochid_data_managed_reference *reference = gzochid_data_create_reference 
@@ -254,7 +254,7 @@ SCM_DEFINE (primitive_remove_object_x, "primitive-remove-object!", 1, 0, 0,
 SCM_DEFINE (primitive_mark_for_write_x, "primitive-mark-for-write!", 1, 0, 0,
 	    (SCM obj), "Mark a managed record that has been modified.")
 {
-  gzochid_application_context *context =
+  GzochidApplicationContext *context =
     gzochid_api_ensure_current_application_context ();
   gzochid_scm_location_info *obj_loc = gzochid_scm_location_get (context, obj);
 
