@@ -1,5 +1,5 @@
 /* sessionserver.h: Prototypes and declarations for sessionserver.c
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -27,28 +27,8 @@
 
 #define GZOCHI_METAD_TYPE_SESSION_SERVER gzochi_metad_session_server_get_type ()
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochi_metad_session_server_get_type (void);
-
-typedef struct _GzochiMetadSessionServer GzochiMetadSessionServer;
-
-struct _GzochiMetadSessionServerClass
-{
-  GObjectClass parent_class;
-};
-
-typedef struct _GzochiMetadSessionServerClass GzochiMetadSessionServerClass;
-
-static inline GzochiMetadSessionServer *
-GZOCHI_METAD_SESSION_SERVER (gconstpointer ptr)
-{
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochi_metad_session_server_get_type (), GzochiMetadSessionServer);
-}
-
-/* End boilerplate. */
+G_DECLARE_FINAL_TYPE (GzochiMetadSessionServer, gzochi_metad_session_server,
+                      GZOCHI_METAD, SESSION_SERVER, GObject);
 
 enum
   {

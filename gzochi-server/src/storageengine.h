@@ -25,29 +25,8 @@
 #define GZOCHID_TYPE_STORAGE_ENGINE_CONTAINER \
   gzochid_storage_engine_container_get_type ()
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochid_storage_engine_container_get_type (void);
-
-typedef struct _GzochidStorageEngineContainer GzochidStorageEngineContainer;
-
-struct _GzochidStorageEngineContainerClass
-{
-  GObjectClass parent_class;
-};
-
-typedef struct _GzochidStorageEngineContainerClass
-GzochidStorageEngineContainerClass;
-
-static inline GzochidStorageEngineContainer *
-GZOCHID_STORAGE_ENGINE_CONTAINER (gconstpointer ptr)
-{
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochid_storage_engine_container_get_type (),
-     GzochidStorageEngineContainer);
-}
-
-/* End boilerplate. */
+G_DECLARE_FINAL_TYPE (GzochidStorageEngineContainer,
+		      gzochid_storage_engine_container, GZOCHID,
+                      STORAGE_ENGINE_CONTAINER, GObject);
 
 #endif /* GZOCHID_STORAGE_ENGINE_H */

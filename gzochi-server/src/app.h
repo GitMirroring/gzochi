@@ -69,28 +69,8 @@ enum
 
 #define GZOCHID_TYPE_APPLICATION_CONTEXT gzochid_application_context_get_type ()
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochid_application_context_get_type (void);
-
-typedef struct _GzochidApplicationContext GzochidApplicationContext;
-
-struct _GzochidApplicationContextClass
-{
-  GObjectClass parent_class;
-};
-
-typedef struct _GzochidApplicationContextClass GzochidApplicationContextClass;
-
-static inline GzochidApplicationContext *
-GZOCHID_APPLICATION_CONTEXT (gconstpointer ptr)
-{
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochid_application_context_get_type (), GzochidApplicationContext);
-}
-
-/* End boilerplate. */
+G_DECLARE_FINAL_TYPE (GzochidApplicationContext, gzochid_application_context,
+                      GZOCHID, APPLICATION_CONTEXT, GObject);
 
 /* 
    Calls the specified function pointer with the specified data, making the

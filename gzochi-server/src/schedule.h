@@ -27,27 +27,8 @@
 
 #define GZOCHID_TYPE_TASK_QUEUE gzochid_task_queue_get_type ()
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochid_task_queue_get_type (void);
-
-typedef struct _GzochidTaskQueue GzochidTaskQueue;
-
-struct _GzochidTaskQueueClass
-{
-  GObjectClass parent_class;
-};
-
-typedef struct _GzochidTaskQueueClass GzochidTaskQueueClass;
-
-static inline GzochidTaskQueue *GZOCHID_TASK_QUEUE (gconstpointer ptr)
-{
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochid_task_queue_get_type (), GzochidTaskQueue);
-}
-
-/* End boilerplate. */
+G_DECLARE_FINAL_TYPE (GzochidTaskQueue, gzochid_task_queue, GZOCHID, TASK_QUEUE,
+		      GObject);
 
 gpointer gzochid_schedule_task_executor (gpointer);
 

@@ -1,5 +1,5 @@
 /* gzochi-metad.c: Main server bootstrapping routines for gzochi-metad
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -51,17 +51,8 @@
 
 /* Boilerplate setup for the gzochi-metad root context. */
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochi_metad_root_context_get_type (void);
-
-struct _GzochiMetadRootContextClass
-{
-  GObjectClass parent_class;
-};
-
-typedef struct _GzochiMetadRootContextClass GzochiMetadRootContextClass;
+G_DECLARE_FINAL_TYPE (GzochiMetadRootContext, gzochi_metad_root_context,
+                      GZOCHI_METAD, ROOT_CONTEXT, GObject);
 
 /* The root context object. */
 
@@ -106,14 +97,6 @@ struct _GzochiMetadRootContext
   
   int port;
 };
-
-typedef struct _GzochiMetadRootContext GzochiMetadRootContext;
-
-static inline GzochiMetadRootContext *
-GZOCHI_METAD_ROOT_CONTEXT (gconstpointer ptr) {
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochi_metad_root_context_get_type (), GzochiMetadRootContext);
-}
 
 G_DEFINE_TYPE (GzochiMetadRootContext, gzochi_metad_root_context,
 	       G_TYPE_OBJECT);

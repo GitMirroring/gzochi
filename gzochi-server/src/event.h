@@ -1,5 +1,5 @@
 /* event.h: Prototypes and declarations for event.c
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -58,11 +58,6 @@ typedef enum _gzochid_transaction_event_type gzochid_transaction_event_type;
 
 #define GZOCHID_TYPE_EVENT gzochid_event_get_type ()
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_DERIVABLE_TYPE' can be used. */
-
-GType gzochid_event_get_type (void);
-
 /*
   The base event object. Visible here to support the creation of event 
   sub-types outside of event.c. The following properties are available: 
@@ -71,16 +66,8 @@ GType gzochid_event_get_type (void);
   timestamp-us - the event timestamp, in microseconds since the Unix epoch 
 */
 
-struct _GzochidEvent
-{
-  GInitiallyUnowned parent_instance; /* The base struct, for casting. */
-
-  /* Pointer to the instance's private struct. */
-
-  struct _GzochidEventPrivate *priv; 
-};
-
-typedef struct _GzochidEvent GzochidEvent;
+G_DECLARE_DERIVABLE_TYPE (GzochidEvent, gzochid_event, GZOCHID, EVENT,
+			  GInitiallyUnowned);
 
 struct _GzochidEventClass
 {
@@ -89,65 +76,19 @@ struct _GzochidEventClass
 
 typedef struct _GzochidEventClass GzochidEventClass;
 
-static inline GzochidEvent *
-GZOCHID_EVENT (gconstpointer ptr) {
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochid_event_get_type (), GzochidEvent);
-}
-
-/* End boilerplate. */
-
 /* GObject type definition for data event sub-type. */
 
 #define GZOCHID_TYPE_DATA_EVENT gzochid_data_event_get_type ()
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochid_data_event_get_type (void);
-
-typedef struct _GzochidDataEvent GzochidDataEvent;
-
-struct _GzochidDataEventClass
-{
-  GzochidEventClass parent_class;
-};
-
-typedef struct _GzochidDataEventClass GzochidDataEventClass;
-
-static inline GzochidDataEvent *
-GZOCHID_DATA_EVENT (gconstpointer ptr) {
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochid_data_event_get_type (), GzochidDataEvent);
-}
-
-/* End boilerplate. */
+G_DECLARE_FINAL_TYPE (GzochidDataEvent, gzochid_data_event, GZOCHID, DATA_EVENT,
+		      GzochidEvent);
 
 /* GObject type definition for transaction event sub-type. */
 
 #define GZOCHID_TYPE_TRANSACTION_EVENT gzochid_transaction_event_get_type ()
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochid_transaction_event_get_type (void);
-
-typedef struct _GzochidTransactionEvent GzochidTransactionEvent;
-
-struct _GzochidTransactionEventClass
-{
-  GzochidEventClass parent_class;
-};
-
-typedef struct _GzochidTransactionEventClass GzochidTransactionEventClass;
-
-static inline GzochidTransactionEvent *
-GZOCHID_TRANSACTION_EVENT (gconstpointer ptr) {
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochid_transaction_event_get_type (), GzochidTransactionEvent);
-}
-
-/* End boilerplate. */
+G_DECLARE_FINAL_TYPE (GzochidTransactionEvent, gzochid_transaction_event,
+		      GZOCHID, TRANSACTION_EVENT, GzochidEvent);
 
 /* The gzochid event loop object is a lightweight wrapper around GLib's 
    `GMainLoop' and `GMainContext', to make it easy to share and inject those
@@ -155,27 +96,8 @@ GZOCHID_TRANSACTION_EVENT (gconstpointer ptr) {
 
 #define GZOCHID_TYPE_EVENT_LOOP gzochid_event_loop_get_type ()
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochid_event_loop_get_type (void);
-
-typedef struct _GzochidEventLoop GzochidEventLoop;
-
-struct _GzochidEventLoopClass
-{
-  GObjectClass parent_class;
-};
-
-typedef struct _GzochidEventLoopClass GzochidEventLoopClass;
-
-static inline GzochidEventLoop *
-GZOCHID_EVENT_LOOP (gconstpointer ptr) {
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochid_event_loop_get_type (), GzochidEventLoop);
-}
-
-/* End boilerplate. */
+G_DECLARE_FINAL_TYPE (GzochidEventLoop, gzochid_event_loop, GZOCHID, EVENT_LOOP,
+		      GObject);
 
 /* Start the specified event loop, launching a new thread to run its 
    iterations. It is a programming error (and will violate an assertion) to

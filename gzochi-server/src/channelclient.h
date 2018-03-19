@@ -1,5 +1,5 @@
 /* channelclient.h: Prototypes and declarations for channelclient.c
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -27,28 +27,8 @@
 
 #define GZOCHID_TYPE_CHANNEL_CLIENT gzochid_channel_client_get_type ()
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochid_channel_client_get_type (void);
-
-typedef struct _GzochidChannelClient GzochidChannelClient;
-
-struct _GzochidChannelClientClass
-{
-  GObjectClass parent_class;
-};
-
-typedef struct _GzochidChannelClientClass GzochidChannelClientClass;
-
-static inline GzochidChannelClient *
-GZOCHID_CHANNEL_CLIENT (gconstpointer ptr)
-{
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochid_channel_client_get_type (), GzochidChannelClient);
-}
-
-/* End boilerplate. */
+G_DECLARE_FINAL_TYPE (GzochidChannelClient, gzochid_channel_client, GZOCHID,
+                      CHANNEL_CLIENT, GObject);
 
 enum
   {

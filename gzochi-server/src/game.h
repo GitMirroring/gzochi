@@ -27,28 +27,8 @@
 
 #define GZOCHID_TYPE_GAME_SERVER gzochid_game_server_get_type ()
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochid_game_server_get_type (void);
-
-typedef struct _GzochidGameServer GzochidGameServer;
-
-struct _GzochidGameServerClass
-{
-  GObjectClass parent_class;
-};
-
-typedef struct _GzochidGameServerClass GzochidGameServerClass;
-
-static inline GzochidGameServer *
-GZOCHID_GAME_SERVER (gconstpointer ptr)
-{
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochid_game_server_get_type (), GzochidGameServer);
-}
-
-/* End boilerplate. */
+G_DECLARE_FINAL_TYPE (GzochidGameServer, gzochid_game_server, GZOCHID,
+                      GAME_SERVER, GObject);
 
 /*
   Starts the specified game server, preparing it to begin servicing requests 

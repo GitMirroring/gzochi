@@ -29,28 +29,8 @@
 #define GZOCHID_TYPE_AUTH_PLUGIN_REGISTRY \
   gzochid_auth_plugin_registry_get_type ()
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochid_auth_plugin_registry_get_type (void);
-
-typedef struct _GzochidAuthPluginRegistry GzochidAuthPluginRegistry;
-
-struct _GzochidAuthPluginRegistryClass
-{
-  GObjectClass parent_class;
-};
-
-typedef struct _GzochidAuthPluginRegistryClass GzochidAuthPluginRegistryClass;
-
-static inline GzochidAuthPluginRegistry *
-GZOCHID_AUTH_PLUGIN_REGISTRY (gconstpointer ptr)
-{
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochid_auth_plugin_registry_get_type (), GzochidAuthPluginRegistry);
-}
-
-/* End boilerplate. */
+G_DECLARE_FINAL_TYPE (GzochidAuthPluginRegistry, gzochid_auth_plugin_registry,
+		      GZOCHID, AUTH_PLUGIN_REGISTRY, GObject);
 
 struct _GzochidApplicationContext;
 

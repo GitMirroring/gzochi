@@ -1,5 +1,5 @@
 /* sessionclient.h: Prototypes and declarations for sessionclient.c
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -27,28 +27,8 @@
 
 #define GZOCHID_TYPE_SESSION_CLIENT gzochid_session_client_get_type ()
 
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochid_session_client_get_type (void);
-
-typedef struct _GzochidSessionClient GzochidSessionClient;
-
-struct _GzochidSessionClientClass
-{
-  GObjectClass parent_class;
-};
-
-typedef struct _GzochidSessionClientClass GzochidSessionClientClass;
-
-static inline GzochidSessionClient *
-GZOCHID_SESSION_CLIENT (gconstpointer ptr)
-{
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochid_session_client_get_type (), GzochidSessionClient);
-}
-
-/* End boilerplate. */
+G_DECLARE_FINAL_TYPE (GzochidSessionClient, gzochid_session_client, GZOCHID,
+                      SESSION_CLIENT, GObject);
 
 enum
   {
