@@ -22,6 +22,7 @@ SUBDIRS = api auth scheme storage
 
 test_programs = \
 	test-app-task \
+	test-appstate-mem \
 	test-auth \
 	test-channel \
 	test-channelclient \
@@ -102,6 +103,13 @@ test_app_task_LDADD = $(top_builddir)/src/libgzochid_la-app-task.o \
 	$(top_builddir)/src/libgzochid_la-util.o \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GMODULE_LIBS@ @GOBJECT_LIBS@ \
 	@GUILE_LIBS@
+
+test_appstate_mem_CFLAGS = -I$(top_srcdir)/src \
+	@GLIB_CFLAGS@
+test_appstate_mem_SOURCES = test-appstate-mem.c
+test_appstate_mem_LDADD = \
+	$(top_builddir)/src/libgzochi_metad_la-appstate-mem.o \
+	@GLIB_LIBS@
 
 test_auth_CFLAGS = -I$(top_srcdir)/src \
 	@GLIB_CFLAGS@ @GMODULE_CFLAGS@ @GOBJECT_CFLAGS@
