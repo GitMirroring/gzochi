@@ -38,13 +38,15 @@
 
 struct _gzochi_metad_application_taskmap_mem
 {
-  /* Map of `guint64 *' -> `int *'. */
-
-  GHashTable *task_to_node;
+  GHashTable *task_to_node; /* Map of `guint64 *' -> `int *'. */
 
   /* Map of `int *' to a `GSequence *' of `guint64 *'. */
   
-  GHashTable *node_to_tasks; 
+  GHashTable *node_to_tasks;
+
+  /* Sorted set of unmapped tasks (as `guint64' pointers). */
+  
+  GSequence *unmapped_tasks;
 };
 
 typedef struct _gzochi_metad_application_taskmap_mem
@@ -75,6 +77,7 @@ gzochi_metad_application_taskmap_mem_new (void)
     (g_int64_hash, g_int64_equal, free, free);
   taskmap->node_to_tasks = g_hash_table_new_full
     (g_int_hash, g_int_equal, free, (GDestroyNotify) g_sequence_free);
+  taskmap->unmapped_tasks = g_sequence_new (free);
   
   return taskmap;
 }
@@ -86,6 +89,7 @@ void gzochi_metad_application_taskmap_mem_free
 {
   g_hash_table_destroy (taskmap->task_to_node);
   g_hash_table_destroy (taskmap->node_to_tasks);
+  g_sequence_free (taskmap->unmapped_tasks);
 
   free (taskmap);
 }
@@ -97,9 +101,7 @@ void gzochi_metad_application_taskmap_mem_free
 static inline int *
 copy_int (const int v)
 {
-  int *int_copy = malloc (sizeof (int));
-  *int_copy = v;
-  return int_copy;
+  return g_memdup (&v, sizeof (int));
 }
 
 /* Returns a heap-allocated pointer to an eight-byte buffer containing the 
@@ -109,9 +111,7 @@ copy_int (const int v)
 static inline guint64 *
 copy_int64 (const guint64 v)
 {
-  guint64 *int64_copy = malloc (sizeof (guint64));
-  *int64_copy = v;
-  return int64_copy;
+  return g_memdup (&v, sizeof (guint64));
 }
 
 /* A `GCompareDataFunc' for guint64s. */
@@ -154,7 +154,9 @@ map_task (gzochi_metad_taskmap *taskmap, const char *app, guint64 task_id,
   else
     {
       GSequence *tasks = NULL;
-
+      GSequenceIter *unmapped_task_iter = g_sequence_lookup
+	(app_taskmap->unmapped_tasks, &task_id, compare_int64_data_func, NULL);
+      
       /* Is there a task sequence already mapped to the target node id? */
       
       if (g_hash_table_contains (app_taskmap->node_to_tasks, &node_id))
@@ -171,7 +173,39 @@ map_task (gzochi_metad_taskmap *taskmap, const char *app, guint64 task_id,
       
       g_hash_table_insert
 	(app_taskmap->task_to_node, copy_int64 (task_id), copy_int (node_id));
+
+      if (unmapped_task_iter != NULL)
+	g_sequence_remove (unmapped_task_iter);
     }
+}
+
+static gboolean
+unmap_task_inner (gzochi_metad_application_taskmap_mem *app_taskmap,
+		  guint64 task_id)
+{
+  if (g_hash_table_contains (app_taskmap->task_to_node, &task_id))
+    {
+      int *node_id = g_hash_table_lookup (app_taskmap->task_to_node, &task_id);
+      GSequence *tasks = g_hash_table_lookup
+	(app_taskmap->node_to_tasks, node_id);
+      
+      g_sequence_remove
+	(g_sequence_lookup (tasks, &task_id, compare_int64_data_func, NULL));
+      
+      /* If the task sequence is now empty, remove it from the map. */
+      
+      if (g_sequence_get_begin_iter (tasks) == g_sequence_get_end_iter (tasks))
+	g_hash_table_remove (app_taskmap->node_to_tasks, node_id);
+      
+      g_hash_table_remove (app_taskmap->task_to_node, &task_id);
+
+      /* Note that we don't remove the application taskmap object, since 
+	 creating and tearing down `GHashTable' instances is not that cheap, and
+	 it would likely happen a lot as task counts flip between 0 and 1. */
+      
+      return TRUE;
+    }
+  else return FALSE;
 }
 
 /* The `unmap_task' implementation for the `gzochi_metad_taskmap_mem' 
@@ -185,26 +219,41 @@ unmap_task (gzochi_metad_taskmap *taskmap, const char *app, guint64 task_id,
   gzochi_metad_application_taskmap_mem *app_taskmap = g_hash_table_lookup
     (taskmap_mem->application_taskmaps, app);
 
-  if (app_taskmap != NULL
-      && g_hash_table_contains (app_taskmap->task_to_node, &task_id))
+  if (app_taskmap != NULL && unmap_task_inner (app_taskmap, task_id))
+    g_sequence_insert_sorted
+      (app_taskmap->unmapped_tasks, copy_int64 (task_id),
+       compare_int64_data_func, NULL);
+
+  else g_set_error (err, GZOCHI_METAD_TASKMAP_ERROR,
+		    GZOCHI_METAD_TASKMAP_ERROR_NOT_MAPPED,
+		    "No mapping for task exists.");
+}
+
+/* The `unmap_task' implementation for the `gzochi_metad_taskmap_mem' 
+   functional interface. */
+
+static void
+remove_task (gzochi_metad_taskmap *taskmap, const char *app, guint64 task_id,
+	     GError **err)
+{
+  gzochi_metad_taskmap_mem *taskmap_mem = (gzochi_metad_taskmap_mem *) taskmap;
+  gzochi_metad_application_taskmap_mem *app_taskmap = g_hash_table_lookup
+    (taskmap_mem->application_taskmaps, app);
+
+  if (app_taskmap != NULL)
     {
-      int *node_id = g_hash_table_lookup (app_taskmap->task_to_node, &task_id);
-      GSequence *tasks = g_hash_table_lookup
-	(app_taskmap->node_to_tasks, node_id);
-      
-      g_sequence_remove
-	(g_sequence_lookup (tasks, &task_id, compare_int64_data_func, NULL));
+      if (!unmap_task_inner (app_taskmap, task_id))
+	{
+	  GSequenceIter *unmapped_task_iter = g_sequence_lookup
+	    (app_taskmap->unmapped_tasks, &task_id, compare_int64_data_func,
+	     NULL);
 
-      /* If the task sequence is now empty, remove it from the map. */
-      
-      if (g_sequence_get_begin_iter (tasks) == g_sequence_get_end_iter (tasks))
-	g_hash_table_remove (app_taskmap->node_to_tasks, node_id);
-      
-      g_hash_table_remove (app_taskmap->task_to_node, &task_id);
-
-      /* Note that we don't remove the application taskmap object, since 
-	 creating and tearing down `GHashTable' instances is not that cheap, and
-	 it would likely happen a lot as task counts flip between 0 and 1. */
+	  if (unmapped_task_iter != NULL)
+	    g_sequence_remove (unmapped_task_iter);
+	  else g_set_error (err, GZOCHI_METAD_TASKMAP_ERROR,
+			    GZOCHI_METAD_TASKMAP_ERROR_NOT_MAPPED,
+			    "No mapping for task exists.");
+	}
     }
   else g_set_error (err, GZOCHI_METAD_TASKMAP_ERROR,
 		    GZOCHI_METAD_TASKMAP_ERROR_NOT_MAPPED,
@@ -237,11 +286,35 @@ lookup_node (gzochi_metad_taskmap *taskmap, const char *app, guint64 task_id,
     }
 }
 
-/* The `lookup_tasks' implementation for the `gzochi_metad_taskmap_mem' 
+/* Convenience function to copy the contents of a `GSequence' of 64-bit integers
+   into a new `GArray'. Used to take "snapshots" of various task id 
+   sequences. */
+
+static GArray *
+int64_sequence_to_array (GSequence *sequence)
+{
+  GArray *ret = g_array_sized_new
+    (FALSE, FALSE, sizeof (guint64), g_sequence_get_length (sequence));
+  GSequenceIter *iter = g_sequence_get_begin_iter (sequence);
+  int i = 0;
+
+  while (! g_sequence_iter_is_end (iter))
+    {
+      guint64 *task_id = g_sequence_get (iter);
+      
+      g_array_insert_val (ret, i++, *task_id);
+      iter = g_sequence_iter_next (iter);
+    }
+  
+  return ret;      
+}
+
+/* The `lookup_mapped_tasks' implementation for the `gzochi_metad_taskmap_mem' 
    functional interface. */
 
 static GArray *
-lookup_tasks (gzochi_metad_taskmap *taskmap, const char *app, int node_id)
+lookup_mapped_tasks (gzochi_metad_taskmap *taskmap, const char *app,
+		     int node_id)
 {
   gzochi_metad_taskmap_mem *taskmap_mem = (gzochi_metad_taskmap_mem *) taskmap;
   gzochi_metad_application_taskmap_mem *app_taskmap = g_hash_table_lookup
@@ -250,27 +323,23 @@ lookup_tasks (gzochi_metad_taskmap *taskmap, const char *app, int node_id)
   if (app_taskmap == NULL ||
       ! g_hash_table_contains (app_taskmap->node_to_tasks, &node_id))
     return g_array_new (FALSE, FALSE, sizeof (guint64));
-  else
-    {
-      GSequence *tasks = g_hash_table_lookup
-	(app_taskmap->node_to_tasks, &node_id);
-      GArray *ret = g_array_sized_new
-	(FALSE, FALSE, sizeof (guint64), g_sequence_get_length (tasks));
-      GSequenceIter *iter = g_sequence_get_begin_iter (tasks);
-      int i = 0;
+  else return int64_sequence_to_array
+	 (g_hash_table_lookup (app_taskmap->node_to_tasks, &node_id));
+}
 
-      /* Copy the task ids into the `GArray'. */
-      
-      while (! g_sequence_iter_is_end (iter))
-	{
-	  guint64 *task_id = g_sequence_get (iter);
+/* The `lookup_unmapped_tasks' implementation for the 
+   `gzochi_metad_taskmap_mem' functional interface. */
 
-	  g_array_insert_val (ret, i++, *task_id);
-	  iter = g_sequence_iter_next (iter);
-	}
+static GArray *
+lookup_unmapped_tasks (gzochi_metad_taskmap *taskmap, const char *app)
+{
+  gzochi_metad_taskmap_mem *taskmap_mem = (gzochi_metad_taskmap_mem *) taskmap;
+  gzochi_metad_application_taskmap_mem *app_taskmap = g_hash_table_lookup
+    (taskmap_mem->application_taskmaps, app);
 
-      return ret;      
-    }  
+  if (app_taskmap == NULL)
+    return g_array_new (FALSE, FALSE, sizeof (guint64));
+  else return int64_sequence_to_array (app_taskmap->unmapped_tasks);
 }
 
 /* A `GFunc' implementation to remove a task-to-node mapping when a task id 
@@ -280,6 +349,10 @@ static void
 unmap_task_func (gpointer data, gpointer user_data)
 {
   gzochi_metad_application_taskmap_mem *app_taskmap = user_data;
+
+  g_sequence_insert_sorted
+    (app_taskmap->unmapped_tasks, g_memdup (data, sizeof (guint64)),
+     compare_int64_data_func, NULL);
   g_hash_table_remove (app_taskmap->task_to_node, data);
 }
 
@@ -313,7 +386,15 @@ unmap_all (gzochi_metad_taskmap *taskmap, int node_id)
 }
 
 static gzochi_metad_taskmap_iface mem_iface =
-  { map_task, unmap_task, lookup_node, lookup_tasks, unmap_all };
+  {
+    map_task,
+    unmap_task,
+    remove_task,
+    lookup_node,
+    lookup_mapped_tasks,
+    lookup_unmapped_tasks,
+    unmap_all
+  };
 
 gzochi_metad_taskmap *
 gzochi_metad_taskmap_mem_new ()

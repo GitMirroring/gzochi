@@ -40,17 +40,26 @@ typedef struct _gzochi_metad_taskmap gzochi_metad_taskmap;
 
 struct _gzochi_metad_taskmap_iface
 {
-  /* Map the specified task id to the specified application server node id.
+  /* Map the specified task id - which may refer to a new task or to a 
+     currently "unmapped" task - to the specified application server node id.
      Signals an error if the task is already mapped to a server. */
   
   void (*map_task) (gzochi_metad_taskmap *, const char *, guint64, int,
 		    GError **);
 
-  /* Removes the mapping for the specified task id. Signals an error if the task
-     is not currently mapped to a server. */
+  /* Removes the mapping for the specified task id, moving the specified task to
+     the set of unmapped tasks. Signals an error if the task is not currently
+     mapped to a server. */
   
   void (*unmap_task) (gzochi_metad_taskmap *, const char *, guint64, GError **);
 
+  /* Removes the specified task id entirely, whether or not it is currently
+     mapped to an application server node. Signals an error if the task is not 
+     currently mapped to a server or in the unmapped task set. */
+  
+  void (*remove_task) (gzochi_metad_taskmap *, const char *, guint64,
+		       GError **);
+  
   /* Returns the id of the node to which the specified task is assigned. Signals
      an error if the task is not mapped to any node. */
   
@@ -61,10 +70,17 @@ struct _gzochi_metad_taskmap_iface
 
      The array should be unref'd when no longer in use. */
   
-  GArray *(*lookup_tasks) (gzochi_metad_taskmap *, const char *, int);
+  GArray *(*lookup_mapped_tasks) (gzochi_metad_taskmap *, const char *, int);
 
+  /* Returns an array of all task ids (as guint64s) not mapped to any 
+     application server node. 
+
+     The array should be unref'd when no longer in use. */
+
+  GArray *(*lookup_unmapped_tasks) (gzochi_metad_taskmap *, const char *);
+  
   /* Removes all tasks ids mapped to the specified application server node 
-     id. */
+     id, moving them to the corresponding unmapped task sets. */
   
   void (*unmap_all) (gzochi_metad_taskmap *, int);
 };
