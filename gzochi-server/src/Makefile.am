@@ -57,8 +57,8 @@ noinst_HEADERS = admin.h app-session.h app-store.h app-task.h app.h \
 	resolver.h schedule.h scheme.h scheme-task.h session.h \
 	sessionclient-protocol.h sessionclient.h sessionserver-protocol.h \
 	sessionserver.h socket.h stats.h storage-dataclient.h storage-mem.h \
-	storage.h storageengine.h task.h taskmap-mem.h taskmap.h threads.h \
-	toollib.h tx.h txlog.h util.h
+	storage.h storageengine.h task.h taskmap-mem.h taskmap.h taskserver.h \
+	threads.h toollib.h tx.h txlog.h util.h
 
 noinst_LTLIBRARIES = libgzochid.la libgzochi-metad.la
 
@@ -128,7 +128,7 @@ libgzochi_metad_la_SOURCES = app-store.c appstate-mem.c \
 	httpd-meta.c itree.c lock-mem.c log.c metaserver-protocol.c \
 	nodemap-mem.c oids-storage.c oids.c protocol-common.c resolver.c \
 	sessionserver-protocol.c sessionserver.c socket.c storage-mem.c \
-	storage.c taskmap-mem.c util.c
+	storage.c taskmap-mem.c taskserver.c util.c
 libgzochi_metad_la_LIBADD = @GLIB_LIBS@ @GMODULE_LIBS@ @GTHREAD_LIBS@ \
 	@GOBJECT_LIBS@ @MICROHTTPD_LIBS@ @GZOCHI_COMMON_LIBS@
 

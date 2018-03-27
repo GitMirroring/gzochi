@@ -1,5 +1,5 @@
 /* meta-protocol.h: Opcode definitions for the meta protocol.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -284,5 +284,47 @@
  */
 
 #define GZOCHID_CHANNEL_PROTOCOL_RELAY_CLOSE_TO 0x77
+
+/*
+  Directs the target server to resubmit all durable tasks for an application.
+  
+  `NULL'-terminated string: Name of the game application for which durable 
+  tasks should be resubmitted.
+ */
+
+#define GZOCHID_TASK_PROTOCOL_RESUBMIT_TASKS 0x81
+
+/*
+  Notifies the target server that all durable tasks have been resubmitted. 
+  Following receipt of this message, client connections may be accepted and
+  transactions and tasks may be submitted to the metaserver.
+
+  `NULL'-terminated string: Name of the game application that is allowed to 
+  start.
+*/
+
+#define GZOCHID_TASK_PROTOCOL_APP_STARTED 0x83
+
+/*
+  Notifies the target server to add the specified task id to its local task
+  queue.
+
+  `NULL'-terminated string: Name of the game application to which the target
+  durable task belongs.
+  8 bytes: The big-endian encoding of the target task oid
+*/ 
+
+#define GZOCHID_TASK_PROTOCOL_ASSIGN_TASK 0x85
+
+/*
+  Notifies the target server to remove the specified task id from its local 
+  task queue.
+
+  `NULL'-terminated string: Name of the game application to which the target
+  durable task belongs.
+  8 bytes: The big-endian encoding of the target task oid
+*/
+
+#define GZOCHID_TASK_PROTOCOL_UNASSIGN_TASK 0x87
 
 #endif /* GZOCHID_META_PROTOCOL_H */

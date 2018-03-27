@@ -69,6 +69,7 @@ test_programs = \
 	test-storage-mem \
 	test-task \
 	test-taskmap-mem \
+	test-taskserver \
 	test-util
 
 dist_noinst_DATA = test-gzochi-migrate.conf.in test-gzochi-migrate.xml \
@@ -493,6 +494,18 @@ test_taskmap_mem_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
 test_taskmap_mem_SOURCES = test-taskmap-mem.c
 test_taskmap_mem_LDADD = $(top_builddir)/src/libgzochi_metad_la-taskmap-mem.o \
 	@GLIB_LIBS@
+
+test_taskserver_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ \
+	@GZOCHI_COMMON_CFLAGS@
+test_taskserver_SOURCES = test-taskserver.c
+test_taskserver_LDADD = \
+	$(top_builddir)/src/libgzochi_metad_la-taskserver.o \
+	$(top_builddir)/src/libgzochi_metad_la-appstate-mem.o \
+	$(top_builddir)/src/libgzochi_metad_la-taskmap-mem.o \
+	$(top_builddir)/src/libgzochid_la-event.o \
+	$(top_builddir)/src/libgzochid_la-resolver.o \
+	$(top_builddir)/src/libgzochid_la-util.o \
+	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GOBJECT_LIBS@
 
 test_util_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
 test_util_SOURCES = test-util.c
