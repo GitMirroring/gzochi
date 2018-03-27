@@ -187,10 +187,64 @@
 
   `NULL'-terminated string: Name of the game application that owns the channel.
   8 bytes: The big-endian encoding of the target channel oid
- */
+*/
 
 #define GZOCHID_CHANNEL_PROTOCOL_RELAY_CLOSE_FROM 0x76
 
+/*
+  Notifies the metaserver that an application server is ready to begin serving
+  an application.
+
+  `NULL'-terminated string: Name of the game application that is ready to be
+  served.
+ */
+
+#define GZOCHID_TASK_PROTOCOL_START_APP 0x80
+
+/*
+  Notifies the metaserver that an application server which has previously been
+  selected as the task resubmission leader for an application has finished 
+  resubmitting the application's durable tasks.
+  
+  `NULL'-terminated string: Name of the game application that is ready to be
+  served.
+ */
+
+#define GZOCHID_TASK_PROTOCOL_COMPLETE_RESUBMISSION 0x82
+
+/*
+  Notifies the metaserver that a durable task has been submitted by the 
+  originating node.
+
+  `NULL'-terminated string: Name of the game application to which the task
+  belongs.
+  8 bytes: The big-endian encoding of the durable task handle oid.
+*/
+
+#define GZOCHID_TASK_PROTOCOL_SUBMIT_TASK 0x84
+
+/*
+  Notifies the metaserver that a durable task has completed on the originating
+  node.
+
+  `NULL'-terminated string: Name of the game application to which the task
+  belongs.
+  8 bytes: The big-endian encoding of the durable task handle oid.
+*/
+
+#define GZOCHID_TASK_PROTOCOL_TASK_COMPLETED 0x86
+
+/*
+  Notifies the metaserver that a durable task has been canceled: It should not
+  run again on the node to which it is currently mapped and should not be 
+  mapped to any other nodes.
+
+  `NULL'-terminated string: Name of the game application to which the task
+  belongs.
+  8 bytes: The big-endian encoding of the durable task handle oid.
+*/
+
+#define GZOCHID_TASK_PROTOCOL_CANCEL_TASK 0x88
 
 /* The following opcodes are for messages sent from the server to the client. */
 

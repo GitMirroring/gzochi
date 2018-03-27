@@ -1,5 +1,5 @@
 /* metaserver-protocol.c: Implementation of metaserver protocol.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -35,6 +35,8 @@
 #include "resolver.h"
 #include "sessionserver-protocol.h"
 #include "sessionserver.h"
+#include "taskserver-protocol.h"
+#include "taskserver.h"
 
 /* This protocol implementation is a "router" for segments of the meta protocol
    that correspond to more specific server components; overall client lifecycle
@@ -72,6 +74,10 @@ struct _gzochi_metad_metaserver_client
   /* Delegate client for sessionserver operations. */
   
   gzochi_metad_sessionserver_client *sessionserver_client;
+
+  /* Delegate client for taskserver operations. */
+  
+  gzochi_metad_taskserver_client *taskserver_client;
 };
 
 static gzochid_client_socket *
@@ -85,12 +91,14 @@ server_accept (GIOChannel *channel, const char *desc, gpointer data)
   GzochiMetadChannelServer *channelserver = NULL;
   GzochiMetadDataServer *dataserver = NULL;
   GzochiMetadSessionServer *sessionserver = NULL;
+  GzochiMetadTaskServer *taskserver = NULL;
 
   g_object_get
     (root_context,
      "channel-server", &channelserver,
      "data-server", &dataserver,
      "session-server", &sessionserver,
+     "task-server", &taskserver,
      NULL);
 
   /* Generate the next node id. */
@@ -105,6 +113,8 @@ server_accept (GIOChannel *channel, const char *desc, gpointer data)
     (dataserver, sock, client->node_id);
   client->sessionserver_client = gzochi_metad_sessionserver_client_new
     (sessionserver, sock, client->node_id);
+  client->taskserver_client = gzochi_metad_taskserver_client_new
+    (taskserver, sock, client->node_id);
 
   g_message
     ("Received connection from %s; assigning id %d", desc, client->node_id);
@@ -112,6 +122,7 @@ server_accept (GIOChannel *channel, const char *desc, gpointer data)
   g_object_unref (channelserver);
   g_object_unref (dataserver);
   g_object_unref (sessionserver);
+  g_object_unref (taskserver);
   
   return sock;
 }
@@ -175,6 +186,7 @@ dispatch_login (gzochi_metad_metaserver_client *client, unsigned char *data,
 
       GzochiMetadChannelServer *channelserver = NULL;
       GzochiMetadSessionServer *sessionserver = NULL;
+      GzochiMetadTaskServer *taskserver = NULL;
       gzochid_event_source *event_source = NULL;
       const char *conn_desc = gzochid_client_socket_get_connection_description
 	(client->sock);
@@ -185,6 +197,7 @@ dispatch_login (gzochi_metad_metaserver_client *client, unsigned char *data,
 	 "channel-server", &channelserver,
 	 "event-source", &event_source,
 	 "session-server", &sessionserver,
+	 "task-server", &taskserver,
 	 NULL);
 
       /* This is the first moment at which it's reasonable to let the channel 
@@ -195,10 +208,13 @@ dispatch_login (gzochi_metad_metaserver_client *client, unsigned char *data,
 	(channelserver, client->node_id, client->sock, NULL);
       gzochi_metad_sessionserver_server_connected
 	(sessionserver, client->node_id, client->sock, NULL);
+      gzochi_metad_taskserver_server_connected
+	(taskserver, client->node_id, client->sock, NULL);
 
       g_object_unref (channelserver);
       g_object_unref (sessionserver);      
-
+      g_object_unref (taskserver);
+      
       if (str_len > 1)
 	gzochid_event_dispatch
 	  (event_source, g_object_new
@@ -258,7 +274,7 @@ client_dispatch (const GByteArray *buffer, gpointer user_data)
 
   while (remaining >= 3)
     {
-      char opcode = 0;
+      unsigned char opcode = 0;
       unsigned short len = gzochi_common_io_read_short
         ((unsigned char *) buffer->data, offset);
       
@@ -333,6 +349,25 @@ client_dispatch (const GByteArray *buffer, gpointer user_data)
 	    break;
 	  }
 
+	  /* Opcodes understood by the taskserver protocol. */
+	  
+	case GZOCHID_TASK_PROTOCOL_START_APP:
+	case GZOCHID_TASK_PROTOCOL_COMPLETE_RESUBMISSION:
+	case GZOCHID_TASK_PROTOCOL_SUBMIT_TASK:
+	case GZOCHID_TASK_PROTOCOL_TASK_COMPLETED:
+	case GZOCHID_TASK_PROTOCOL_CANCEL_TASK:
+	  {
+	    GByteArray *delegate_buffer = g_byte_array_sized_new (len);
+	    
+	    g_byte_array_append
+	      (delegate_buffer, buffer->data + offset - 2, len + 2);
+	    gzochi_metad_taskserver_client_protocol.dispatch
+	      (delegate_buffer, client->taskserver_client);
+	    g_byte_array_unref (delegate_buffer);
+	    
+	    break;
+	  }
+
 	default:
 	  g_warning ("Unexpected opcode %d received from client", opcode);
 	}
@@ -368,6 +403,7 @@ client_error (gpointer user_data)
   gzochi_metad_dataserver_client_protocol.error (client->dataserver_client);
   gzochi_metad_sessionserver_client_protocol.error
     (client->sessionserver_client);
+  gzochi_metad_taskserver_client_protocol.error (client->taskserver_client);
 }
 
 /* Client finalization callback. Invokes the associated protocol `free' callback
@@ -384,6 +420,7 @@ client_free (gpointer user_data)
   gzochi_metad_dataserver_client_protocol.free (client->dataserver_client);
   gzochi_metad_sessionserver_client_protocol.free
     (client->sessionserver_client);
+  gzochi_metad_taskserver_client_protocol.free (client->taskserver_client);
 
   g_object_unref (client->root_context);
   free (client);

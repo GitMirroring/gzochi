@@ -36,6 +36,7 @@
 #include "metaserver-protocol.h"
 #include "resolver.h"
 #include "sessionserver.h"
+#include "taskserver.h"
 #include "socket.h"
 
 #define _(String) gettext (String)
@@ -91,6 +92,10 @@ struct _GzochiMetadRootContext
 
   GzochiMetadSessionServer *session_server; 
 
+  /* The meta server task server. */
+
+  GzochiMetadTaskServer *task_server; 
+
   /* The port on which the server listens. This may be zero to indicate the 
      server should listen on any available port, and will be set to the port 
      assigned by the operating system. */
@@ -112,6 +117,7 @@ enum gzochi_metad_root_context_properties
     PROP_CHANNEL_SERVER,
     PROP_DATA_SERVER,
     PROP_SESSION_SERVER,
+    PROP_TASK_SERVER,
     N_PROPERTIES
   };
 
@@ -143,6 +149,10 @@ root_context_get_property (GObject *object, guint property_id, GValue *value,
 
     case PROP_SESSION_SERVER:
       g_value_set_object (value, self->session_server);
+      break;
+
+    case PROP_TASK_SERVER:
+      g_value_set_object (value, self->task_server);
       break;
 
     default:
@@ -185,6 +195,10 @@ root_context_set_property (GObject *object, guint property_id,
 
     case PROP_SESSION_SERVER:
       self->session_server = g_object_ref (g_value_get_object (value));
+      break;
+
+    case PROP_TASK_SERVER:
+      self->task_server = g_object_ref (g_value_get_object (value));
       break;
 
     default:
@@ -279,6 +293,10 @@ gzochi_metad_root_context_class_init (GzochiMetadRootContextClass *klass)
      GZOCHI_METAD_TYPE_SESSION_SERVER,
      G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY);
 
+  obj_properties[PROP_TASK_SERVER] = g_param_spec_object
+    ("task-server", "task-server", "The task server",
+     GZOCHI_METAD_TYPE_TASK_SERVER, G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY);
+
   g_object_class_install_properties
     (object_class, N_PROPERTIES, obj_properties);
 }
@@ -313,7 +331,7 @@ Copyright (C) %s Julian Graham\n\
 License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>\n\
 This is free software: you are free to change and redistribute it.\n\
 There is NO WARRANTY, to the extent permitted by law.\n"),
-	  "2017");
+	  "2018");
 }
 
 /* Prints help and configuration options to standard output. */

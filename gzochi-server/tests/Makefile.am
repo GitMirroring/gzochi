@@ -70,6 +70,7 @@ test_programs = \
 	test-task \
 	test-taskmap-mem \
 	test-taskserver \
+	test-taskserver-protocol \
 	test-util
 
 dist_noinst_DATA = test-gzochi-migrate.conf.in test-gzochi-migrate.xml \
@@ -505,6 +506,16 @@ test_taskserver_LDADD = \
 	$(top_builddir)/src/libgzochid_la-event.o \
 	$(top_builddir)/src/libgzochid_la-resolver.o \
 	$(top_builddir)/src/libgzochid_la-util.o \
+	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GOBJECT_LIBS@
+
+test_taskserver_protocol_CFLAGS = -I$(top_srcdir)/src \
+	@GZOCHI_COMMON_CFLAGS@ @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ 
+test_taskserver_protocol_SOURCES = test-taskserver-protocol.c
+test_taskserver_protocol_LDADD = \
+	$(top_builddir)/src/libgzochi_metad_la-taskserver-protocol.o \
+	$(top_builddir)/src/libgzochid_la-protocol-common.o \
+	$(top_builddir)/src/libgzochid_la-resolver.o \
+	$(top_builddir)/src/libgzochid_la-socket.o \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GOBJECT_LIBS@
 
 test_util_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
