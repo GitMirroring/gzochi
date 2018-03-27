@@ -247,7 +247,7 @@ unmap_session_func (gpointer data, gpointer user_data)
 /* The `unmap_all' implementation for the `gzochi_metad_nodemap_mem' 
    functional interface. */
 
-void
+static void
 unmap_all (gzochi_metad_nodemap *nodemap, int node_id)
 {
   gzochi_metad_nodemap_mem *nodemap_mem = (gzochi_metad_nodemap_mem *) nodemap;

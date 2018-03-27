@@ -376,7 +376,7 @@ unmap_app_ghfunc (gpointer key, gpointer value, gpointer user_data)
 /* The `unmap_all' implementation for the `gzochi_metad_taskmap_mem' 
    functional interface. */
 
-void
+static void
 unmap_all (gzochi_metad_taskmap *taskmap, int node_id)
 {
   gzochi_metad_taskmap_mem *taskmap_mem = (gzochi_metad_taskmap_mem *) taskmap;
