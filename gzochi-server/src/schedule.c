@@ -25,16 +25,105 @@
 
 #include "config.h"
 #include "schedule.h"
+#include "seqhash.h"
 #include "task.h"
 #include "util.h"
 
 /* The enumeration of possible states for submitted tasks. */
 
-enum gzochid_pending_task_state
+enum pending_task_state
   {
     GZOCHID_PENDING_TASK_STATE_PENDING,
     GZOCHID_PENDING_TASK_STATE_COMPLETED
   };
+
+/* The pending task key, used to encapsulate chronological ordering and an
+   ephemeral id for lookup with the task queue. */
+
+struct _pending_task_key
+{  
+  guint64 ephemeral_task_id; /* The task id. */
+  struct timeval target_execution_time; /* The target task execution time. */
+};
+
+typedef struct _pending_task_key pending_task_key;
+
+/* Construct and return a new `pending_task_key' with the specified target
+   execution time. The memory used by this object should be freed via 
+   `pending_task_key_free' when no longer needed. */
+
+static pending_task_key *
+pending_task_key_new (struct timeval target_execution_time)
+{
+  /* A kind of function-scoped task id counter for generating task ids. Can't
+     use GLib's atomic operations for this, since it doesn't support 64-bit
+     values; 32-bit values are probably not sufficient for the ephemeral task id
+     space of a long-running server node. */
+  
+  static guint64 next_ephemeral_task_id = 0;
+  G_LOCK_DEFINE_STATIC (next_ephemeral_task_id);
+
+  pending_task_key *task_key = malloc (sizeof (pending_task_key));
+
+  /* Calculate the next ephemeral task id. */
+  
+  G_LOCK (next_ephemeral_task_id);
+  task_key->ephemeral_task_id = next_ephemeral_task_id++;
+  G_UNLOCK (next_ephemeral_task_id);
+  
+  task_key->target_execution_time = target_execution_time;
+  
+  return task_key;
+}
+
+/* Frees the memory used by the specified `pending_task_key'. */
+
+static void
+pending_task_key_free (pending_task_key *task_key)
+{
+  free (task_key);
+}
+
+/* A `GCompareFunc' implementation that compares two `pending_task_key' objects
+   by target execution time. */
+
+static gint
+pending_task_key_compare (gconstpointer a, gconstpointer b)
+{
+  const pending_task_key *task_key_a = a;
+  const pending_task_key *task_key_b = b;
+
+  if (task_key_a->target_execution_time.tv_sec <
+      task_key_b->target_execution_time.tv_sec)
+    return -1;
+  else if (task_key_a->target_execution_time.tv_sec 
+	   > task_key_b->target_execution_time.tv_sec)
+    return 1;
+  else return task_key_a->target_execution_time.tv_usec 
+	 - task_key_b->target_execution_time.tv_usec;  
+}
+
+/* A `GHashFunc' implementation that hashes a `pending_task_key' by its 
+   ephemeral id. */
+
+static guint
+pending_task_key_hash (gconstpointer key)
+{
+  const pending_task_key *task_key = key;
+  return g_int64_hash (&task_key->ephemeral_task_id);
+}
+
+/* A `GEqualFunc' implementation that tests two `pending_task_key' for equality
+   in terms of their ephemeral ids. */
+
+static gboolean
+pending_task_key_equal (gconstpointer a, gconstpointer b)
+{
+  const pending_task_key *task_key_a = a;
+  const pending_task_key *task_key_b = b;
+
+  return task_key_a->ephemeral_task_id == task_key_b->ephemeral_task_id;
+}
 
 /* The pending task structure. Represents the status of a task submitted to a
    task execution queue. 
@@ -42,14 +131,14 @@ enum gzochid_pending_task_state
    Note that The first member of this struct is a `gzochid_task', which allows 
    pointers to it to be "upcast" as necessary. */
 
-struct _gzochid_pending_task
+struct _pending_task
 {
   gzochid_task base; /* The "root" configuration of this task. */
   
   GCond cond; /* A condition variable to signal when the task state changes. */
   GMutex mutex; /* The accompanying mutex. */
 
-  enum gzochid_pending_task_state state; /* The task state. */
+  enum pending_task_state state; /* The task state. */
 
   /* Whether to free this structure on task completion or to allow some other 
      party - e.g., `gzochid_schedule_run_task' - to handle destruction. */
@@ -57,12 +146,21 @@ struct _gzochid_pending_task
   gboolean destroy_on_execute; 
 };
 
-typedef struct _gzochid_pending_task gzochid_pending_task;
+typedef struct _pending_task pending_task;
 
-static gzochid_pending_task *
-gzochid_pending_task_new (gzochid_task *task, gboolean destroy_on_execute)
+/*
+  Construct and return a new `pending_task' object based on the specified
+  `gzochid_task' structure. The memory used by this object should be released 
+  via `pending_task_free' when no longer needed. 
+
+  If the destroy-on-execute flag is specified, this task will be freed
+  immediately following execution.
+*/
+
+static pending_task *
+pending_task_new (gzochid_task *task, gboolean destroy_on_execute)
 {
-  gzochid_pending_task *pending_task = malloc (sizeof (gzochid_pending_task));
+  pending_task *pending_task = malloc (sizeof (pending_task));
 
   pending_task->base = *task;
 
@@ -75,29 +173,15 @@ gzochid_pending_task_new (gzochid_task *task, gboolean destroy_on_execute)
   return pending_task;
 }
 
-static void 
-free_pending_task (gzochid_pending_task *pending_task)
+/* Frees the memory associated with the specified `pending_task'. */
+
+static void
+pending_task_free (pending_task *pending_task)
 {
   g_mutex_clear (&pending_task->mutex);
   g_cond_clear (&pending_task->cond);
 
   free (pending_task);
-}
-
-gint 
-pending_task_compare (gconstpointer a, gconstpointer b, gpointer user_data)
-{
-  const gzochid_task *task_a = a;
-  const gzochid_task *task_b = b;
-
-  if (task_a->target_execution_time.tv_sec <
-      task_b->target_execution_time.tv_sec)
-    return -1;
-  else if (task_a->target_execution_time.tv_sec 
-	   > task_b->target_execution_time.tv_sec)
-    return 1;
-  else return task_a->target_execution_time.tv_usec 
-	 - task_b->target_execution_time.tv_usec;
 }
 
 /* The task queue structure. */
@@ -120,7 +204,11 @@ struct _GzochidTaskQueue
   
   gboolean running; 
 
-  GQueue *queue; /* The task queue. */
+  /* The task queue, as a sequential map of `pending_task_key *' to 
+     `pending_task *'. */
+
+  gzochid_seq_hash_table *queue; 
+
   GThreadPool *pool; /* The pool to which ready tasks are fed. */
 };
 
@@ -187,8 +275,23 @@ gzochid_task_queue_finalize (GObject *gobject)
   g_cond_clear (&queue->cond);
   g_mutex_clear (&queue->mutex);
 
-  g_queue_free_full (queue->queue, (GDestroyNotify) free_pending_task);
+  /* Because, for good reason, the queue doesn't have a value destroy 
+     notification callback, we have to explicitly free and remove any remaining
+     pending tasks here. It's not the most efficient way to do this, but this
+     function is not called that often. */
+  
+  while (!gzochid_seq_hash_table_is_empty (queue->queue))
+    {
+      pending_task_key *task_key =
+	gzochid_seq_hash_table_first_key (queue->queue);
 
+      pending_task_free
+	(gzochid_seq_hash_table_lookup (queue->queue, task_key));
+      gzochid_seq_hash_table_remove (queue->queue, task_key);
+    }
+  
+  gzochid_seq_hash_table_free (queue->queue);
+  
   G_OBJECT_CLASS (gzochid_task_queue_parent_class)->finalize (gobject);  
 }
 
@@ -215,7 +318,10 @@ gzochid_task_queue_init (GzochidTaskQueue *self)
 {
   g_cond_init (&self->cond);
   g_mutex_init (&self->mutex);
-  self->queue = g_queue_new ();
+
+  self->queue = gzochid_seq_hash_table_new
+    (pending_task_key_compare, pending_task_key_hash, pending_task_key_equal,
+     (GDestroyNotify) pending_task_key_free, NULL);
 }
 
 static void *
@@ -233,7 +339,7 @@ pending_task_executor_inner (void *data)
 static void 
 pending_task_executor (gpointer data, gpointer user_data)
 {
-  gzochid_pending_task *pending_task = data;
+  pending_task *pending_task = data;
   void *args[2];
 
   g_mutex_lock (&pending_task->mutex);
@@ -248,7 +354,7 @@ pending_task_executor (gpointer data, gpointer user_data)
   if (pending_task->destroy_on_execute)
     {
       g_mutex_unlock (&pending_task->mutex);
-      free_pending_task (pending_task);
+      pending_task_free (pending_task);
     }
   else
     {
@@ -265,18 +371,21 @@ gzochid_schedule_task_executor (gpointer data)
   g_mutex_lock (&task_queue->mutex);
   while (task_queue->running)
     {
-      if (g_queue_is_empty (task_queue->queue))
+      if (gzochid_seq_hash_table_is_empty (task_queue->queue))
 	g_cond_wait (&task_queue->cond, &task_queue->mutex);
       else 
 	{
 	  struct timeval current_time;
-	  gzochid_task *task = g_queue_peek_head (task_queue->queue);
+	  pending_task_key *task_key = gzochid_seq_hash_table_first_key
+	    (task_queue->queue);
+	  gzochid_task *task = gzochid_seq_hash_table_lookup
+	    (task_queue->queue, task_key);
 
 	  gettimeofday (&current_time, NULL);
 
 	  if (timercmp (&current_time, &task->target_execution_time, >))
 	    {
-	      task = g_queue_pop_head (task_queue->queue);
+	      gzochid_seq_hash_table_remove (task_queue->queue, task_key);
 	      gzochid_thread_pool_push 
 		(task_queue->pool, pending_task_executor, task, NULL);
 	    }
@@ -372,16 +481,17 @@ gzochid_schedule_submit_task_chain (GzochidTaskQueue *task_queue, GList *tasks)
   gzochid_schedule_submit_task (task_queue, &task);
 }
 
-static gzochid_pending_task *
+static pending_task *
 submit_task (GzochidTaskQueue *task_queue, gzochid_task *task,
 	     gboolean destroy_on_execute)
 {
-  gzochid_pending_task *pending_task =
-    gzochid_pending_task_new (task, destroy_on_execute);
+  pending_task_key *pending_task_key = pending_task_key_new
+    (task->target_execution_time);
+  pending_task *pending_task = pending_task_new (task, destroy_on_execute);
   
   g_mutex_lock (&task_queue->mutex);
-  g_queue_insert_sorted 
-    (task_queue->queue, pending_task, pending_task_compare, NULL);
+  gzochid_seq_hash_table_insert
+    (task_queue->queue, pending_task_key, pending_task);
   g_cond_signal (&task_queue->cond);
   g_mutex_unlock (&task_queue->mutex);
 
@@ -397,14 +507,14 @@ gzochid_schedule_submit_task (GzochidTaskQueue *task_queue, gzochid_task *task)
 void 
 gzochid_schedule_run_task (GzochidTaskQueue *task_queue, gzochid_task *task)
 {
-  gzochid_pending_task *pending_task = submit_task (task_queue, task, FALSE);
+  pending_task *pending_task = submit_task (task_queue, task, FALSE);
 
   g_mutex_lock (&pending_task->mutex);
   while (pending_task->state == GZOCHID_PENDING_TASK_STATE_PENDING)
     g_cond_wait (&pending_task->cond, &pending_task->mutex);
   g_mutex_unlock (&pending_task->mutex);
   
-  free_pending_task (pending_task);
+  pending_task_free (pending_task);
 }
 
 void 
