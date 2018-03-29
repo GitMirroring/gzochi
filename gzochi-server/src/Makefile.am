@@ -54,7 +54,7 @@ noinst_HEADERS = admin.h app-session.h app-store.h app-task.h app.h \
 	meta-protocol.h metaclient-protocol.h metaclient.h \
 	metaserver-protocol.h nodemap-mem.h nodemap.h oids-dataclient.h \
 	oids-storage.h oids.h protocol-common.h protocol.h queue.h reloc.h \
-	resolver.h schedule.h scheme.h scheme-task.h session.h \
+	resolver.h schedule.h scheme.h scheme-task.h seqhash.h session.h \
 	sessionclient-protocol.h sessionclient.h sessionserver-protocol.h \
 	sessionserver.h socket.h stats.h storage-dataclient.h storage-mem.h \
 	storage.h storageengine.h task.h taskmap-mem.h taskmap.h \
@@ -77,8 +77,8 @@ libgzochid_la_SOURCES = admin.c app-session.c app-store.c app-task.c app.c \
 	fmemopen.c fsm.c game.c game-protocol.c guile.c httpd-app.c httpd.c \
 	io.c itree.c log.c lrucache.c metaclient-protocol.c metaclient.c \
 	oids-dataclient.c oids-storage.c oids.c protocol-common.c queue.c \
-	reloc.c resolver.c schedule.c scheme.c scheme-task.c session.c \
-	sessionclient-protocol.c sessionclient.c socket.c stats.c \
+	reloc.c resolver.c schedule.c scheme.c scheme-task.c seqhash.c \
+	session.c sessionclient-protocol.c sessionclient.c socket.c stats.c \
 	storage-dataclient.c storage-mem.c storage.c storageengine.c task.c \
 	threads.c tx.c txlog.c util.c
 

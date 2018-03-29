@@ -58,6 +58,7 @@ test_programs = \
 	test-resolver \
 	test-scheme \
 	test-scheme-task \
+	test-seqhash \
 	test-session \
 	test-sessionclient \
 	test-sessionclient-protocol \
@@ -413,6 +414,10 @@ test_scheme_task_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GUILE_CFLAGS@
 test_scheme_task_SOURCES = test-scheme-task.c app-factory.c
 test_scheme_task_LDADD = $(top_builddir)/src/libgzochid.la \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GMODULE_LIBS@ @GUILE_LIBS@
+
+test_seqhash_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
+test_seqhash_SOURCES = test-seqhash.c 
+test_seqhash_LDADD = $(top_builddir)/src/libgzochid_la-seqhash.o @GLIB_LIBS@
 
 test_session_CFLAGS = -I$(top_srcdir)/src \
 	@GLIB_CFLAGS@ @GUILE_CFLAGS@ @GZOCHI_COMMON_CFLAGS@
