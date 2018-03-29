@@ -160,17 +160,17 @@ typedef struct _pending_task pending_task;
 static pending_task *
 pending_task_new (gzochid_task *task, gboolean destroy_on_execute)
 {
-  pending_task *pending_task = malloc (sizeof (pending_task));
+  pending_task *ret = malloc (sizeof (pending_task));
 
-  pending_task->base = *task;
+  ret->base = *task;
 
-  pending_task->state = GZOCHID_PENDING_TASK_STATE_PENDING;
-  pending_task->destroy_on_execute = destroy_on_execute;
+  ret->state = GZOCHID_PENDING_TASK_STATE_PENDING;
+  ret->destroy_on_execute = destroy_on_execute;
   
-  g_cond_init (&pending_task->cond);
-  g_mutex_init (&pending_task->mutex);
+  g_cond_init (&ret->cond);
+  g_mutex_init (&ret->mutex);
  
-  return pending_task;
+  return ret;
 }
 
 /* Frees the memory associated with the specified `pending_task'. */
