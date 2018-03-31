@@ -36,10 +36,22 @@
 
 GHashTable *serialization_registry = NULL;
 
+/* Stores contextual information about the durable task management subsystem's
+   participation in an application transaction. */
+
 struct _durable_task_transaction_context
 {
-  GzochidApplicationContext *context;
+  /* The application context to which the transaction is bound. */
+  
+  GzochidApplicationContext *app_context; 
+
+  /* The identity that initiated the transaction. */
+
   gzochid_auth_identity *identity;
+
+  /* List of durable tasks to be scheduled to the local task queue upon 
+     commit. */
+  
   GList *scheduled_tasks;
 };
 
@@ -85,7 +97,7 @@ create_transaction_context (GzochidApplicationContext *app_context)
   durable_task_transaction_context *tx_context = 
     calloc (1, sizeof (durable_task_transaction_context));
 
-  tx_context->context = g_object_ref (app_context);
+  tx_context->app_context = g_object_ref (app_context);
 
   return tx_context;
 }
@@ -126,10 +138,9 @@ static void
 commit_scheduled_task (gpointer task, gpointer user_data)
 {
   durable_task_transaction_context *tx_context = user_data;
-  GzochidApplicationContext *context = tx_context->context;
   GzochidTaskQueue *task_queue = NULL;
 
-  g_object_get (context, "task-queue", &task_queue, NULL);  
+  g_object_get (tx_context->app_context, "task-queue", &task_queue, NULL);  
   gzochid_schedule_submit_task (task_queue, task);
   g_object_unref (task_queue);
 }
