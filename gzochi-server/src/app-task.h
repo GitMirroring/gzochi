@@ -27,16 +27,6 @@
 #include "task.h"
 #include "tx.h"
 
-struct _gzochid_task_transaction_context
-{
-  GzochidApplicationContext *context;
-  gzochid_auth_identity *identity;
-  GList *scheduled_tasks;
-};
-
-typedef struct _gzochid_task_transaction_context
-gzochid_task_transaction_context;
-
 typedef void (*gzochid_application_worker) 
 (GzochidApplicationContext *, gzochid_auth_identity *, gpointer);
 

@@ -17,6 +17,7 @@
 
 #include <assert.h>
 #include <glib.h>
+#include <glib-object.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,6 +35,16 @@
 #define PENDING_TASK_PREFIX "s.pendingTask."
 
 GHashTable *serialization_registry = NULL;
+
+struct _durable_task_transaction_context
+{
+  GzochidApplicationContext *context;
+  gzochid_auth_identity *identity;
+  GList *scheduled_tasks;
+};
+
+typedef struct _durable_task_transaction_context
+durable_task_transaction_context;
 
 struct _gzochid_durable_application_task
 {
@@ -68,13 +79,13 @@ task_prepare (gpointer data)
   return TRUE;
 }
 
-static gzochid_task_transaction_context *
+static durable_task_transaction_context *
 create_transaction_context (GzochidApplicationContext *app_context)
 {
-  gzochid_task_transaction_context *tx_context = 
-    calloc (1, sizeof (gzochid_task_transaction_context));
+  durable_task_transaction_context *tx_context = 
+    calloc (1, sizeof (durable_task_transaction_context));
 
-  tx_context->context = app_context;
+  tx_context->context = g_object_ref (app_context);
 
   return tx_context;
 }
@@ -99,19 +110,22 @@ task_free_wrapper (gpointer data)
    commit, in which they will be unref'd after execution). */ 
 
 static void 
-cleanup_transaction (gzochid_task_transaction_context *tx_context,
+cleanup_transaction (durable_task_transaction_context *tx_context,
 		     gboolean unref_app_tasks)
 {
   g_list_free_full
     (tx_context->scheduled_tasks,
      unref_app_tasks ? task_free_wrapper : (GDestroyNotify) gzochid_task_free);
+
+  g_object_unref (tx_context->app_context);
+  
   free (tx_context);
 }
 
 static void 
 commit_scheduled_task (gpointer task, gpointer user_data)
 {
-  gzochid_task_transaction_context *tx_context = user_data;
+  durable_task_transaction_context *tx_context = user_data;
   GzochidApplicationContext *context = tx_context->context;
   GzochidTaskQueue *task_queue = NULL;
 
@@ -123,7 +137,7 @@ commit_scheduled_task (gpointer task, gpointer user_data)
 static void 
 task_commit (gpointer data)
 {
-  gzochid_task_transaction_context *tx_context = data;
+  durable_task_transaction_context *tx_context = data;
 
   g_list_foreach (tx_context->scheduled_tasks, commit_scheduled_task, data);
 
@@ -139,10 +153,10 @@ task_rollback (gpointer data)
 static gzochid_transaction_participant task_participant = 
   { "task", task_prepare, task_commit, task_rollback };
 
-static gzochid_task_transaction_context *
+static durable_task_transaction_context *
 join_transaction (GzochidApplicationContext *context)
 {
-  gzochid_task_transaction_context *tx_context = NULL;
+  durable_task_transaction_context *tx_context = NULL;
 
   if (!gzochid_transaction_active ()
       || (tx_context = gzochid_transaction_context (&task_participant)) == NULL)
@@ -654,7 +668,7 @@ void gzochid_schedule_durable_task_handle
      task_handle, NULL);
   
   gzochid_durable_application_task *durable_task = NULL;  
-  gzochid_task_transaction_context *tx_context = NULL;
+  durable_task_transaction_context *tx_context = NULL;
 
   guint64 tx_timeout_ms = 0;
   struct timeval tx_timeout;
@@ -1063,7 +1077,7 @@ schedule_coordinator_task (GzochidApplicationContext *app_context,
   guint64 *oid = NULL;
   GError *err = NULL;
 
-  gzochid_task_transaction_context *tx_context =
+  durable_task_transaction_context *tx_context =
     join_transaction (app_context);
 
   gzochid_data_managed_reference *chain_context_ref =
