@@ -499,10 +499,19 @@ gzochid_create_durable_application_task_handle
     }
   
   if (period != NULL)
-    return create_durable_periodic_task_handle
+    task_handle = create_durable_periodic_task_handle
       (task_data_reference, serialization, task->identity, target, *period);
-  return create_durable_task_handle
-    (task_data_reference, serialization, task->identity, target);
+  else task_handle = create_durable_task_handle
+	 (task_data_reference, serialization, task->identity, target);
+
+  /* Make the task handle consistent with respect to the serialization /
+     deserialization cycle. This is a convenience primarily for test code that 
+     wants to execute a durable task without first flushing it to disk and
+     reading it back. */
+  
+  task_handle->task_worker = task->worker;
+  
+  return task_handle;
 }
  
 static void 
