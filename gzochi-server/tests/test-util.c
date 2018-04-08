@@ -1,5 +1,5 @@
 /* test-util.c: Test routines for util.c in gzochid.
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -412,6 +412,17 @@ test_util_deserialize_timeval ()
 }
 
 static void
+test_util_guint64_compare ()
+{
+  guint64 zero = 0;
+  guint64 one = 1;
+
+  g_assert_cmpint (gzochid_util_guint64_compare (&zero, &one), <, 0);
+  g_assert_cmpint (gzochid_util_guint64_compare (&one, &one), ==, 0);
+  g_assert_cmpint (gzochid_util_guint64_compare (&one, &zero), >, 0);
+}
+
+static void
 test_util_guint64_data_compare ()
 {
   guint64 zero = 0;
@@ -618,6 +629,7 @@ main (int argc, char *argv[])
     ("/util/deserialize/hash_table", test_util_deserialize_hash_table);
   g_test_add_func ("/util/deserialize/timeval", test_util_deserialize_timeval);
 
+  g_test_add_func ("/util/guint64_compare/simple", test_util_guint64_compare);
   g_test_add_func
     ("/util/guint64_data_compare/simple", test_util_guint64_data_compare);
   g_test_add_func
