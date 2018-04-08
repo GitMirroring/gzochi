@@ -481,6 +481,7 @@ gzochid_create_durable_application_task_handle
   struct timeval target;
 
   gzochid_data_managed_reference *task_data_reference = NULL;
+  gzochid_durable_application_task_handle *task_handle = NULL;
 
   gettimeofday (&target, NULL);
 
