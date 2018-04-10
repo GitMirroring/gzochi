@@ -46,6 +46,29 @@ static void
 finalize (GObject *object)
 {
   GzochidApplicationContext *context = GZOCHID_APPLICATION_CONTEXT (object);
+  guint i = 0, n_properties = 0;
+  GParamSpec **pspecs = g_object_class_list_properties
+    (G_OBJECT_GET_CLASS (context), &n_properties);
+  
+  while (i < n_properties)
+    {
+      GParamSpec *pspec = pspecs[i];
+      gpointer store_value = g_hash_table_lookup
+	(context->properties, g_param_spec_get_name (pspec));
+      
+      if (store_value != NULL)
+	{
+	  if (G_IS_PARAM_SPEC_BOXED (pspec))
+	    g_boxed_free (G_PARAM_SPEC_VALUE_TYPE (pspec), store_value);
+	  else if (G_IS_PARAM_SPEC_UINT64 (pspec))
+	    free (store_value);
+	}
+
+      i++;
+    }
+
+  free (pspecs);
+
   g_hash_table_destroy (context->properties);
 
   G_OBJECT_CLASS (gzochid_application_context_parent_class)->finalize (object);
@@ -66,11 +89,9 @@ dispose (GObject *object)
 	(context->properties, g_param_spec_get_name (pspec));
 
       if (store_value != NULL)
-	{      
+	{
 	  if (G_IS_PARAM_SPEC_OBJECT (pspec))
 	    g_object_unref (store_value);
-	  else if (G_IS_PARAM_SPEC_BOXED (pspec))
-	    g_boxed_free (G_PARAM_SPEC_VALUE_TYPE (pspec), store_value);
 	}
 
       i++;
@@ -99,6 +120,8 @@ get_property (GObject *object, guint property_id, GValue *value,
 	g_value_set_object (value, store_value);
       else if (G_IS_PARAM_SPEC_BOXED (pspec))
 	g_value_set_boxed (value, store_value);
+      else if (G_IS_PARAM_SPEC_UINT64 (pspec))
+	g_value_set_uint64 (value, *((guint64 *) store_value));
       else assert (1 == 0);
     }
 }
@@ -113,9 +136,14 @@ set_property (GObject *object, guint property_id, const GValue *value,
   if (G_IS_PARAM_SPEC_POINTER (pspec))
     store_value = g_value_get_pointer (value);
   else if (G_IS_PARAM_SPEC_OBJECT (pspec))
-    store_value = g_value_dup_object (value);
+    store_value = g_object_ref (g_value_get_object (value));
   else if (G_IS_PARAM_SPEC_BOXED (pspec))
     store_value = g_value_dup_boxed (value);
+  else if (G_IS_PARAM_SPEC_UINT64 (pspec))
+    {
+      guint64 val = g_value_get_uint64 (value);
+      store_value = g_memdup (&val, sizeof (guint64));
+    }
   else assert (1 == 0);
 
   g_hash_table_insert
@@ -133,4 +161,32 @@ gzochid_application_context_class_init (GzochidApplicationContextClass *klass)
   object_class->set_property = set_property;
 
   gzochid_mock_application_install_properties (object_class);
+}
+
+static gpointer
+get_optional_property (GzochidApplicationContext *app_context, const char *name)
+{
+  GObjectClass *object_class = G_OBJECT_GET_CLASS (app_context);  
+  GParamSpec *pspec = g_object_class_find_property (object_class, name);
+
+  if (pspec != NULL)
+    {
+      gpointer value = NULL;
+      g_object_get (app_context, name, &value, NULL);
+      return value;
+    }
+  else return NULL;
+}
+
+const char *
+gzochid_application_context_get_name (GzochidApplicationContext *app_context)
+{
+  return get_optional_property (app_context, "name");
+}
+
+GzochidMetaClient *
+gzochid_application_context_get_metaclient
+(GzochidApplicationContext *app_context)
+{
+  return get_optional_property (app_context, "metaclient");
 }
