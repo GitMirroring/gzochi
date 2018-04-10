@@ -1363,8 +1363,8 @@ gzochid_channel_join (GzochidApplicationContext *context,
   /* Create a task to execute the join... */
 
   app_task = gzochid_application_task_new
-     (context, gzochid_auth_system_identity (), channel_operation_worker,
-      operation);
+    (context, gzochid_auth_system_identity (), channel_operation_worker, NULL,
+     operation);
   
   task_handle = gzochid_create_durable_application_task_handle
     (app_task, &gzochid_channel_operation_task_serialization,
@@ -1429,7 +1429,7 @@ gzochid_channel_leave (GzochidApplicationContext *context,
   /* Create a task to execute the exit from the channel... */
 
   app_task = gzochid_application_task_new
-    (context, gzochid_auth_system_identity (), channel_operation_worker,
+    (context, gzochid_auth_system_identity (), channel_operation_worker, NULL,
      operation);
   
   task_handle = gzochid_create_durable_application_task_handle
@@ -1490,7 +1490,7 @@ gzochid_channel_send (GzochidApplicationContext *context,
   /* Create a task to execute the message broadcast... */
 
   app_task = gzochid_application_task_new
-    (context, gzochid_auth_system_identity (), channel_operation_worker,
+    (context, gzochid_auth_system_identity (), channel_operation_worker, NULL,
      operation);    
   
   task_handle = gzochid_create_durable_application_task_handle
@@ -1542,7 +1542,7 @@ gzochid_channel_close (GzochidApplicationContext *context,
   /* Create a task to execute the channel shutdown... */
 
   app_task = gzochid_application_task_new
-    (context, gzochid_auth_system_identity (), channel_operation_worker,
+    (context, gzochid_auth_system_identity (), channel_operation_worker, NULL,
      operation);
   
   task_handle = gzochid_create_durable_application_task_handle

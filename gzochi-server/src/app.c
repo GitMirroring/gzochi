@@ -306,7 +306,7 @@ initialize_async_transactional (gpointer data)
       gzochid_application_task *application_task =
 	gzochid_application_task_new
 	(context, system_identity,
-	 gzochid_scheme_application_initialized_worker,
+	 gzochid_scheme_application_initialized_worker, NULL,
 	 context->descriptor->properties);
 
       GzochidTask *task = gzochid_task_immediate_new

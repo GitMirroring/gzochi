@@ -167,13 +167,13 @@ test_task_chain_inner0 (gpointer data)
   test_worker_string = g_string_new ("");
   
   gzochid_application_task *task_a = gzochid_application_task_new
-    (context->app_context, context->identity, test_string_worker_a,
+    (context->app_context, context->identity, test_string_worker_a, NULL,
      test_worker_string);
   gzochid_application_task *task_b = gzochid_application_task_new
-    (context->app_context, context->identity, test_string_worker_b,
+    (context->app_context, context->identity, test_string_worker_b, NULL,
      test_worker_string);
   gzochid_application_task *task_c = gzochid_application_task_new
-    (context->app_context, context->identity, test_string_worker_c,
+    (context->app_context, context->identity, test_string_worker_c, NULL,
      test_worker_string);
 
   gzochid_durable_application_task_handle *handle_a =

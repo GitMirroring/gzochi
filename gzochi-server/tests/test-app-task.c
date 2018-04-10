@@ -63,7 +63,7 @@ test_application_task_ref ()
     (GZOCHID_TYPE_APPLICATION_CONTEXT, NULL);
   gzochid_auth_identity *identity = gzochid_auth_identity_new ("test");
   gzochid_application_task *task =
-    gzochid_application_task_new (context, identity, null_worker, NULL);
+    gzochid_application_task_new (context, identity, null_worker, NULL, NULL);
 
   g_assert (task == gzochid_application_task_ref (task));
 
@@ -180,13 +180,13 @@ app_task_fixture_set_up (app_task_fixture *fixture, gconstpointer user_data)
   fixture->identity = gzochid_auth_identity_new ("[TEST]");
   
   fixture->success_task = gzochid_application_task_new
-    (fixture->context, fixture->identity, execute_success, fixture);
+    (fixture->context, fixture->identity, execute_success, NULL, fixture);
   fixture->failure_task = gzochid_application_task_new
-    (fixture->context, fixture->identity, execute_failure, fixture);
+    (fixture->context, fixture->identity, execute_failure, NULL, fixture);
   fixture->catch_task = gzochid_application_task_new
-    (fixture->context, fixture->identity, catch, fixture);
+    (fixture->context, fixture->identity, catch, NULL, fixture);
   fixture->cleanup_task = gzochid_application_task_new
-    (fixture->context, fixture->identity, cleanup, fixture);
+    (fixture->context, fixture->identity, cleanup, NULL, fixture);
 
   g_source_unref ((GSource *) event_source);
   g_object_unref (mock_task_queue);
@@ -218,6 +218,8 @@ test_task_execution_reexecute_success (app_task_fixture *fixture,
   g_assert_cmpint (fixture->task_attempts, ==, 1);
   g_assert_cmpint (fixture->catch_invocations, ==, 0);
   g_assert_cmpint (fixture->cleanup_invocations, ==, 1);
+
+  gzochid_transactional_application_task_execution_free (execution);
 }
 
 static void
@@ -234,6 +236,8 @@ test_task_execution_reexecute_failure (app_task_fixture *fixture,
   g_assert_cmpint (fixture->task_attempts, ==, 3);
   g_assert_cmpint (fixture->catch_invocations, ==, 1);
   g_assert_cmpint (fixture->cleanup_invocations, ==, 1);
+
+  gzochid_transactional_application_task_execution_free (execution);
 }
 
 static void
@@ -250,6 +254,8 @@ test_task_execution_resubmit_success (app_task_fixture *fixture,
   g_assert_cmpint (fixture->task_attempts, ==, 1);
   g_assert_cmpint (fixture->catch_invocations, ==, 0);
   g_assert_cmpint (fixture->cleanup_invocations, ==, 1);  
+
+  gzochid_transactional_application_task_execution_free (execution);
 }
 
 static void
@@ -266,6 +272,8 @@ test_task_execution_resubmit_failure (app_task_fixture *fixture,
   g_assert_cmpint (fixture->task_attempts, ==, 3);
   g_assert_cmpint (fixture->catch_invocations, ==, 1);
   g_assert_cmpint (fixture->cleanup_invocations, ==, 1);
+
+  gzochid_transactional_application_task_execution_free (execution);
 }
 
 int

@@ -48,13 +48,15 @@ gzochid_event_transaction_context;
 gzochid_application_task *
 gzochid_application_task_new (GzochidApplicationContext *context,
 			      gzochid_auth_identity *identity, 
-			      gzochid_application_worker worker, gpointer data)
+			      gzochid_application_worker worker,
+			      GDestroyNotify destroy_notify, gpointer data)
 {
   gzochid_application_task *task = malloc (sizeof (gzochid_application_task));
 
   task->context = context;
   task->identity = gzochid_auth_identity_ref (identity);
   task->worker = worker;
+  task->destroy_notify = destroy_notify;
   task->data = data;
 
   task->ref_count = 1;
@@ -329,13 +331,13 @@ gzochid_application_reexecuting_transactional_task_worker
       
       gzochid_application_reexecuting_transactional_task_worker
 	(app_context, identity, catch_execution);
+
+      gzochid_transactional_application_task_execution_free (catch_execution);
     }
 
   if (execution->cleanup_task != NULL)
     execution->cleanup_task->worker
       (app_context, identity, execution->cleanup_task->data);
-
-  gzochid_transactional_application_task_execution_free (execution);
 }
 
 void 
@@ -343,7 +345,6 @@ gzochid_application_resubmitting_transactional_task_worker
 (GzochidApplicationContext *app_context, gzochid_auth_identity *identity, 
  gpointer data)
 {
-  gboolean resubmitting_execution = FALSE;
   gzochid_application_task *application_task = NULL;
   gzochid_transactional_application_task_execution *execution = data;
 
@@ -352,13 +353,19 @@ gzochid_application_resubmitting_transactional_task_worker
   
   if (gzochid_application_should_retry (execution))
     {
-      resubmitting_execution = TRUE;
-      execution->result = GZOCHID_TRANSACTION_PENDING;
+      gzochid_transactional_application_task_execution *retry_execution = 
+	gzochid_transactional_application_task_execution_new
+	(execution->task, execution->catch_task, execution->cleanup_task);
+
+      retry_execution->attempts = execution->attempts;
+      retry_execution->max_attempts = execution->max_attempts;
+      retry_execution->result = GZOCHID_TRANSACTION_PENDING;
       
       application_task = gzochid_application_task_new
 	(app_context, identity,
-	 gzochid_application_resubmitting_transactional_task_worker, 
-	 execution);	  
+	 gzochid_application_resubmitting_transactional_task_worker,
+	 (GDestroyNotify) gzochid_transactional_application_task_execution_free,
+	 retry_execution);
     }
   else if (execution->result != GZOCHID_TRANSACTION_SUCCESS
 	   && execution->catch_task != NULL)
@@ -372,16 +379,11 @@ gzochid_application_resubmitting_transactional_task_worker
       application_task = gzochid_application_task_new
 	(app_context, identity,
 	 gzochid_application_resubmitting_transactional_task_worker,
+	 (GDestroyNotify) gzochid_transactional_application_task_execution_free,
 	 catch_execution);
     }
   else if (execution->cleanup_task != NULL)
     application_task = gzochid_application_task_ref (execution->cleanup_task);
-
-  if (!resubmitting_execution)
-
-    /* Freeing the execution has the effect of unref'ing the primary task. */
-      
-    gzochid_transactional_application_task_execution_free (execution);
 
   if (application_task != NULL)
     {
@@ -400,6 +402,10 @@ void
 gzochid_application_task_free (gzochid_application_task *task)
 {
   gzochid_auth_identity_unref (task->identity);
+
+  if (task->destroy_notify)
+    task->destroy_notify (task->data);
+  
   free (task);
 }
 
@@ -408,7 +414,6 @@ gzochid_application_task_thread_worker (gpointer data, gpointer user_data)
 {
   gzochid_application_task *task = data;
   task->worker (task->context, task->identity, task->data);
-  gzochid_application_task_unref (task);
 }
 
 gboolean 

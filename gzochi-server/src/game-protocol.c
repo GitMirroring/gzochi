@@ -211,12 +211,12 @@ logged_in_task (GzochidApplicationContext *context,
   g_object_get (context, "session-map", &session_map, NULL);
 
   login_task = gzochid_application_task_new
-    (context, identity, gzochid_scheme_application_logged_in_worker,
+    (context, identity, gzochid_scheme_application_logged_in_worker, NULL,
      session_oid);
   login_catch_task = gzochid_application_task_new
-    (context, identity, login_catch_worker, session_oid);
+    (context, identity, login_catch_worker, NULL, session_oid);
   login_cleanup_task = gzochid_application_task_new
-    (context, identity, login_cleanup_worker, session_oid);
+    (context, identity, login_cleanup_worker, NULL, session_oid);
   
   execution = gzochid_transactional_application_task_timed_execution_new 
     (login_task, login_catch_task, login_cleanup_task,
@@ -238,7 +238,9 @@ logged_in_task (GzochidApplicationContext *context,
 
   application_task = gzochid_application_task_new
     (context, gzochid_game_client_get_identity (client), 
-     gzochid_application_reexecuting_transactional_task_worker, execution);
+     gzochid_application_reexecuting_transactional_task_worker,
+     (GDestroyNotify) gzochid_transactional_application_task_execution_free,
+     execution);
 
   task = gzochid_task_immediate_new
     (gzochid_application_task_thread_worker,
@@ -275,7 +277,7 @@ static void
 logged_in (GzochidApplicationContext *context, gzochid_game_client *client)
 {
   gzochid_application_task *application_task = gzochid_application_task_new
-    (context, gzochid_game_client_get_identity (client), logged_in_task,
+    (context, gzochid_game_client_get_identity (client), logged_in_task, NULL,
      client);
 
   GzochidTask *task = gzochid_task_immediate_new
@@ -365,15 +367,16 @@ disconnected (GzochidApplicationContext *context, gzochid_game_client *client)
       gzochid_application_task *callback_task = 
 	gzochid_application_task_new
 	(context, gzochid_game_client_get_identity (client),
-	 gzochid_scheme_application_disconnected_worker, session_oid_copy);
+	 gzochid_scheme_application_disconnected_worker, NULL,
+	 session_oid_copy);
       gzochid_application_task *catch_task =
 	gzochid_application_task_new
 	(context, gzochid_game_client_get_identity (client),
-	 gzochid_client_session_disconnected_worker, session_oid_copy);
+	 gzochid_client_session_disconnected_worker, NULL, session_oid_copy);
       gzochid_application_task *cleanup_task = 
 	gzochid_application_task_new
 	(context, gzochid_game_client_get_identity (client), 
-	 gzochid_scheme_application_disconnected_cleanup_worker,
+	 gzochid_scheme_application_disconnected_cleanup_worker, NULL,
 	 session_oid_copy);
       gzochid_transactional_application_task_execution *execution = 
 	gzochid_transactional_application_task_timed_execution_new 
@@ -381,7 +384,9 @@ disconnected (GzochidApplicationContext *context, gzochid_game_client *client)
 	 client->closure->tx_timeout);
       gzochid_application_task *application_task = gzochid_application_task_new 
 	(context, gzochid_game_client_get_identity (client),
-	 gzochid_application_resubmitting_transactional_task_worker, execution);
+	 gzochid_application_resubmitting_transactional_task_worker,
+	 (GDestroyNotify) gzochid_transactional_application_task_execution_free,
+	 execution);
 
       GzochidTask *task = NULL;
       
@@ -491,11 +496,11 @@ received_message (GzochidApplicationContext *context,
       
       transactional_task = gzochid_application_task_new
 	(context, gzochid_game_client_get_identity (client),
-	 gzochid_scheme_application_received_message_worker, data);
+	 gzochid_scheme_application_received_message_worker, NULL, data);
 
       cleanup_task = gzochid_application_task_new
 	(context, gzochid_game_client_get_identity (client),
-	 cleanup_received_message_arguments, data);
+	 cleanup_received_message_arguments, NULL, data);
       
       execution = gzochid_transactional_application_task_timed_execution_new
 	(transactional_task, NULL, cleanup_task,
@@ -509,7 +514,9 @@ received_message (GzochidApplicationContext *context,
       
       application_task = gzochid_application_task_new
 	(context, gzochid_game_client_get_identity (client),
-	 gzochid_application_resubmitting_transactional_task_worker, execution);
+	 gzochid_application_resubmitting_transactional_task_worker,
+	 (GDestroyNotify) gzochid_transactional_application_task_execution_free,
+	 execution);
 
       task = gzochid_task_immediate_new
 	(gzochid_application_task_thread_worker,

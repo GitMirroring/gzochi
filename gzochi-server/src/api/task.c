@@ -40,7 +40,7 @@ SCM_DEFINE (primitive_schedule_task, "primitive-schedule-task", 1, 2, 0,
     gzochid_api_ensure_current_application_context (); 
   gzochid_auth_identity *identity = gzochid_get_current_identity();
   gzochid_application_task *scheme_task = gzochid_application_task_new 
-    (context, identity, gzochid_scheme_application_task_worker, callback);
+    (context, identity, gzochid_scheme_application_task_worker, NULL, callback);
 
   /* FIXME: This object will stay protected even if the current transaction
      gets rolled back. */

@@ -621,7 +621,7 @@ gzochid_scheme_task_new (GzochidApplicationContext *context,
 
   scm_gc_protect_object (scm_data);
   task = gzochid_application_task_new
-    (context, identity, gzochid_scheme_application_task_worker, scm_data);
+    (context, identity, gzochid_scheme_application_task_worker, NULL, scm_data);
   
   return task;
 }

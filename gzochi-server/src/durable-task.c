@@ -334,8 +334,6 @@ static void durable_task_application_worker
 (GzochidApplicationContext *, gzochid_auth_identity *, gpointer);
 static void durable_task_catch_worker
 (GzochidApplicationContext *, gzochid_auth_identity *, gpointer);
-static void durable_task_cleanup_worker
-(GzochidApplicationContext *, gzochid_auth_identity *, gpointer);
 
 static void 
 remove_durable_task (GzochidApplicationContext *context, guint64 oid, 
@@ -526,7 +524,8 @@ durable_task_application_worker (GzochidApplicationContext *context,
     }
 
   inner_task = gzochid_application_task_new 
-    (context, identity, handle->task_worker, handle->task_data_reference->obj);
+    (context, identity, handle->task_worker, NULL,
+     handle->task_data_reference->obj);
   inner_task->worker (context, identity, inner_task->data);
   free (inner_task);
 
@@ -576,13 +575,6 @@ durable_task_catch_worker (GzochidApplicationContext *context,
 {
   guint64 *oid = data;
   remove_durable_task (context, *oid, NULL);
-}
-
-static void
-durable_task_cleanup_worker (GzochidApplicationContext *context,
-			     gzochid_auth_identity *identity, gpointer data)
-{
-  g_free (data);
 }
 
 void 
@@ -657,7 +649,6 @@ void gzochid_schedule_durable_task_handle
 
   gzochid_application_task *transactional_task = NULL;
   gzochid_application_task *catch_task = NULL;
-  gzochid_application_task *cleanup_task = NULL;
   
   gzochid_transactional_application_task_execution *execution = NULL;
 
@@ -711,11 +702,9 @@ void gzochid_schedule_durable_task_handle
   
   transactional_task = gzochid_application_task_new
     (app_context, task_handle->identity, durable_task_application_worker,
-     durable_task);
+     (GDestroyNotify) gzochid_durable_application_task_free, durable_task);
   catch_task = gzochid_application_task_new
-    (app_context, task_handle->identity, durable_task_catch_worker, oid);
-  cleanup_task = gzochid_application_task_new
-    (app_context, task_handle->identity, durable_task_cleanup_worker, oid);
+    (app_context, task_handle->identity, durable_task_catch_worker, free, oid);
 
   g_object_get (app_context, "tx-timeout", &tx_timeout_ms, NULL);
 
@@ -723,24 +712,27 @@ void gzochid_schedule_durable_task_handle
   tx_timeout.tv_usec = (tx_timeout_ms % 1000) * 1000;
 
   execution = gzochid_transactional_application_task_timed_execution_new 
-    (transactional_task, catch_task, cleanup_task, tx_timeout);
+    (transactional_task, catch_task, NULL, tx_timeout);
 
   /* Not necessary to hold a ref to these, as we've transferred them to the
      execution. */
 
   gzochid_application_task_unref (transactional_task);
   gzochid_application_task_unref (catch_task);
-  gzochid_application_task_unref (cleanup_task);
   
   application_task = gzochid_application_task_new
     (app_context, task_handle->identity,
-     gzochid_application_resubmitting_transactional_task_worker, execution);
+     gzochid_application_resubmitting_transactional_task_worker,
+     (GDestroyNotify) gzochid_transactional_application_task_execution_free,
+     execution);
 
+  task = gzochid_task_new
+    (gzochid_application_task_thread_worker,
+     (GDestroyNotify) gzochid_application_task_unref,
+     application_task, task_handle->target_execution_time);
+  
   tx_context->scheduled_tasks = g_list_append 
-    (tx_context->scheduled_tasks,
-     gzochid_task_new (gzochid_application_task_thread_worker,
-		       (GDestroyNotify) gzochid_application_task_unref,
-		       application_task, task_handle->target_execution_time));
+    (tx_context->scheduled_tasks, g_object_ref_sink (task));
 }
 
 /*
@@ -1056,19 +1048,6 @@ coordinator_catch_worker (GzochidApplicationContext *app_context,
   cleanup_coordinator_task (app_context, task_chain_context);
 }
 
-/*
-  The coordinator cleanup task implementation, to be run when the worker and/or
-  catch tasks are done executing. Frees the string representation of the 
-  durable task handle oid.
-*/
-
-static void
-coordinator_cleanup_worker (GzochidApplicationContext *app_context,
-			    gzochid_auth_identity *identity, gpointer data)
-{
-  g_free (data);
-}
-
 /* Enqueues a new instance of the coordinator task to be submitted to the
    scheduler with the specified task chain context if/when the current 
    transaction commits successfully. */
@@ -1090,7 +1069,6 @@ schedule_coordinator_task (GzochidApplicationContext *app_context,
 
   gzochid_application_task *coordinator_main_task = NULL;
   gzochid_application_task *coordinator_catch_task = NULL;
-  gzochid_application_task *coordinator_cleanup_task = NULL;
 
   gzochid_transactional_application_task_execution *coordinator_execution;
 
@@ -1112,11 +1090,10 @@ schedule_coordinator_task (GzochidApplicationContext *app_context,
   /* Create the worker, catch, and cleanup tasks for the coordinator... */
   
   coordinator_main_task = gzochid_application_task_new
-    (app_context, identity, coordinator_worker, oid);
+    (app_context, identity, coordinator_worker, free, oid);
   coordinator_catch_task = gzochid_application_task_new
-    (app_context, identity, coordinator_catch_worker, oid);
-  coordinator_cleanup_task = gzochid_application_task_new
-    (app_context, identity, coordinator_cleanup_worker, oid);
+    (app_context, identity, coordinator_catch_worker, free,
+     g_memdup (oid, sizeof (guint64)));
 
   /* ...and bundle them into an execution to facilitate retry. */
 
@@ -1127,15 +1104,13 @@ schedule_coordinator_task (GzochidApplicationContext *app_context,
   
   coordinator_execution =
     gzochid_transactional_application_task_timed_execution_new
-    (coordinator_main_task, coordinator_catch_task, coordinator_cleanup_task,
-     tx_timeout);
+    (coordinator_main_task, coordinator_catch_task, NULL, tx_timeout);
 
   /* Not necessary to hold a ref to these, as we've transferred them to the
      execution. */
 
   gzochid_application_task_unref (coordinator_main_task);
   gzochid_application_task_unref (coordinator_catch_task);
-  gzochid_application_task_unref (coordinator_cleanup_task);
   
   /* Note that the task as constructed below doesn't use the delay offset from
      the task in the queue that it wraps. Possible avenue of enhancement for the
@@ -1147,11 +1122,14 @@ schedule_coordinator_task (GzochidApplicationContext *app_context,
      gzochid_application_task_new
      (app_context, gzochid_auth_system_identity (),
       gzochid_application_resubmitting_transactional_task_worker,
+      (GDestroyNotify) gzochid_transactional_application_task_execution_free,
       coordinator_execution),
      (struct timeval) { 0, 0 });
 
   tx_context->scheduled_tasks = g_list_append 
-    (tx_context->scheduled_tasks, task);
+    (tx_context->scheduled_tasks, g_object_ref_sink (task));
+  tx_context->scheduled_task_oids = g_list_append
+    (tx_context->scheduled_task_oids, g_memdup (oid, sizeof (guint64)));
 }
 
 static void
@@ -1205,7 +1183,7 @@ gzochid_schedule_durable_task_chain (GzochidApplicationContext *app_context,
      transaction failure along the way. */
 
   gzochid_application_task *app_task = gzochid_application_task_new
-    (app_context, identity, task_chain_bootstrap_worker, chain_context);
+    (app_context, identity, task_chain_bootstrap_worker, NULL, chain_context);
   
   gzochid_durable_application_task_handle *bootstrap_handle =
     gzochid_create_durable_application_task_handle

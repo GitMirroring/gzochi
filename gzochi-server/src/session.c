@@ -762,13 +762,6 @@ persistence_task_worker (GzochidApplicationContext *context,
   g_string_free (binding, TRUE);
 }
 
-static void
-persistence_task_cleanup_worker (GzochidApplicationContext *context,
-				 gzochid_auth_identity *identity, gpointer data)
-{
-  free (data);
-}
-
 GzochidTask *
 gzochid_data_persistence_task_new
 (GzochidApplicationContext *context, gzochid_auth_identity *identity, 
@@ -778,18 +771,14 @@ gzochid_data_persistence_task_new
   gzochid_persistence_task_data *task_data = gzochid_persistence_task_data_new 
     (serialization, data, holder, prefix);
   gzochid_application_task *task = gzochid_application_task_new
-    (context, identity, persistence_task_worker, task_data);
-  gzochid_application_task *cleanup_task = gzochid_application_task_new 
-    (context, identity, persistence_task_cleanup_worker, task_data);
+    (context, identity, persistence_task_worker, free, task_data);
   gzochid_transactional_application_task_execution *execution = 
-    gzochid_transactional_application_task_execution_new
-    (task, NULL, cleanup_task);
+    gzochid_transactional_application_task_execution_new (task, NULL, NULL);
 
-  /* Not necessary to hold a ref to these, as we've transferred them to the
+  /* Not necessary to hold a ref to this, as we've transferred it to the
      execution. */
   
   gzochid_application_task_unref (task);
-  gzochid_application_task_unref (cleanup_task);
   
   /* This task uses the re-executing task worker (in concert with 
      `gzochid_schedule_run_task' below) to ensure that the full transactional
@@ -798,7 +787,9 @@ gzochid_data_persistence_task_new
 
   gzochid_application_task *application_task = gzochid_application_task_new 
     (context, identity,
-     gzochid_application_reexecuting_transactional_task_worker, execution);
+     gzochid_application_reexecuting_transactional_task_worker,
+     (GDestroyNotify) gzochid_transactional_application_task_execution_free,
+     execution);
 
   return gzochid_task_immediate_new 
     (gzochid_application_task_thread_worker,

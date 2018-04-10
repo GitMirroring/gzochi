@@ -27,16 +27,30 @@
 #include "task.h"
 #include "tx.h"
 
+/* A function type to represent an application-specific task executing on behalf
+   of a particular identity. */
+
 typedef void (*gzochid_application_worker) 
 (GzochidApplicationContext *, gzochid_auth_identity *, gpointer);
 
+/* An application-specific task. Conceptually, this is a layer on top of 
+   `GzochidTask'. */
+
 struct _gzochid_application_task
 {
-  gzochid_application_worker worker;
-  GzochidApplicationContext *context;
-  gzochid_auth_identity *identity;
-  gpointer data;
+  /* The application to which the task belongs. */
 
+  GzochidApplicationContext *context; 
+
+  gzochid_auth_identity *identity; /* The identity that "owns" the task. */
+  gzochid_application_worker worker; /* The task worker function. */
+
+  /* The task destroy function, called when the task's reference count reaches 
+     zero. */
+
+  GDestroyNotify destroy_notify; 
+
+  gpointer data; /* The task data. */
   guint ref_count; /* The reference count. */
 };
 
@@ -78,7 +92,7 @@ gzochid_transaction_result gzochid_application_transaction_execute_timed
 
 gzochid_application_task *gzochid_application_task_new 
 (GzochidApplicationContext *, gzochid_auth_identity *, 
- gzochid_application_worker, gpointer);
+ gzochid_application_worker, GDestroyNotify, gpointer);
 
 /* Increases the reference count of the specified application task and returns 
    the application task. */
