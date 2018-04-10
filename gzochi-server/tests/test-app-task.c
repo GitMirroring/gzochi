@@ -43,13 +43,6 @@ gzochid_mock_application_install_properties (GObjectClass *object_class)
       G_PARAM_READWRITE));
 }
 
-gzochid_auth_identity *
-gzochid_application_context_resolve_identity
-(GzochidApplicationContext *app_context, char *name)
-{
-  return gzochid_auth_identity_new (name);
-}
-
 static void
 null_worker (GzochidApplicationContext *context,
 	     gzochid_auth_identity *identity, gpointer data)

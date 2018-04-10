@@ -94,9 +94,8 @@ treefile_la_LDFLAGS = -module -avoid-version -rpath $(abs_srcdir)
 
 test_app_task_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ \
 	@GUILE_CFLAGS@
-test_app_task_SOURCES = test-app-task.c mock-app.c
+test_app_task_SOURCES = test-app-task.c mock-app.c mock-auth.c
 test_app_task_LDADD = $(top_builddir)/src/libgzochid_la-app-task.o \
-	$(top_builddir)/src/libgzochid_la-auth.o \
 	$(top_builddir)/src/libgzochid_la-config.o \
 	$(top_builddir)/src/libgzochid_la-event.o \
 	$(top_builddir)/src/libgzochid_la-lrucache.o \
@@ -133,7 +132,7 @@ test_channel_LDADD = $(top_builddir)/src/libgzochid.la \
 
 test_channelclient_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ \
 	@GZOCHI_COMMON_CFLAGS@
-test_channelclient_SOURCES = test-channelclient.c mock-app.c 
+test_channelclient_SOURCES = test-channelclient.c mock-app.c mock-auth.c
 test_channelclient_LDADD = \
 	$(top_builddir)/src/libgzochid_la-channelclient.o \
 	$(top_builddir)/src/libgzochid_la-app-session.o \
@@ -371,7 +370,7 @@ test_protocol_common_LDADD = \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@
 
 test_queue_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@
-test_queue_SOURCES = test-queue.c mock-app.c mock-data.c
+test_queue_SOURCES = test-queue.c mock-app.c mock-auth.c mock-data.c
 test_queue_LDADD = $(top_builddir)/src/libgzochid_la-io.o \
 	$(top_builddir)/src/libgzochid_la-queue.o \
 	$(top_builddir)/src/libgzochid_la-util.o \
