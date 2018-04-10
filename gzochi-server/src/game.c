@@ -157,6 +157,10 @@ game_server_dispose (GObject *obj)
 {
   GzochidGameServer *self = GZOCHID_GAME_SERVER (obj);
 
+  /* Release all application references. */
+  
+  g_hash_table_remove_all (self->applications);
+  
   g_object_unref (self->auth_plugin_registry);
   g_object_unref (self->configuration);
   g_object_unref (self->event_loop);
