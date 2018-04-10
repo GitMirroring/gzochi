@@ -46,6 +46,8 @@ enum
 
    The following readable properties are available:
 
+   - "app-state" returns a pointer to the application's 
+   `gzochid_application_state' structure.
    - "app-stats" returns a snapshot copy of the application's 
    `gzochid_application_stats' boxed type.
    - "app-store" returns a pointer to the application's 

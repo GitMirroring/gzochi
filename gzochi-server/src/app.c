@@ -87,6 +87,7 @@ struct _GzochidApplicationContext
 
   gzochid_application_store *store; /* The application store. */
 
+  gzochid_application_state *state; /* The application state struct. */
   GzochidTaskQueue *task_queue; /* The global task scheduling queue. */
   guint64 tx_timeout_ms; /* The default transaction timeout. */
   
@@ -411,6 +412,7 @@ enum gzochid_application_context_properties
     PROP_AUTH_PLUGIN_REGISTRY,
     PROP_EVENT_LOOP,
     PROP_TASK_QUEUE,
+    PROP_APPLICATION_STATE,
     PROP_APPLICATION_STORE,
     PROP_SESSION_MAP,
     PROP_EVENT_SOURCE,
@@ -462,6 +464,10 @@ gzochid_application_context_get_property (GObject *object, guint property_id,
       g_value_set_object (value, context->task_queue);
       break;
       
+    case PROP_APPLICATION_STATE:
+      g_value_set_pointer (value, context->state);
+      break;
+
     case PROP_APPLICATION_STORE:
       g_value_set_pointer (value, context->store);
       break;
@@ -543,6 +549,7 @@ static void
 gzochid_application_context_init (GzochidApplicationContext *context)
 {
   context->session_map = gzochid_application_session_map_new ();
+  context->state = gzochid_application_state_new ();
   context->event_source = gzochid_event_source_new ();
   context->stats = calloc (1, sizeof (GzochidApplicationStats));
 }
@@ -569,6 +576,7 @@ gzochid_application_context_finalize (GObject *gobject)
     GZOCHID_APPLICATION_CONTEXT (gobject);
 
   gzochid_application_session_map_free (app_context->session_map);
+  gzochid_application_state_free (app_context->state);
   
   g_source_destroy ((GSource *) app_context->event_source);
   g_source_unref ((GSource *) app_context->event_source);
@@ -622,6 +630,9 @@ gzochid_application_context_class_init (GzochidApplicationContextClass *klass)
   obj_properties[PROP_TASK_QUEUE] = g_param_spec_object
     ("task-queue", "task-queue", "The global task queue",
      GZOCHID_TYPE_TASK_QUEUE, G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY);
+
+  obj_properties[PROP_APPLICATION_STATE] = g_param_spec_pointer
+    ("app-state", "app-state", "The application state", G_PARAM_READABLE);
 
   obj_properties[PROP_APPLICATION_STORE] = g_param_spec_pointer
     ("app-store", "app-store", "The application store", G_PARAM_READABLE);

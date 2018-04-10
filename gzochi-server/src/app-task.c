@@ -45,6 +45,27 @@ struct _gzochid_event_transaction_context
 typedef struct _gzochid_event_transaction_context
 gzochid_event_transaction_context;
 
+gzochid_application_state *
+gzochid_application_state_new ()
+{
+  gzochid_application_state *state =
+    calloc (1, sizeof (gzochid_application_state));
+  
+  g_mutex_init (&state->mutex);
+  g_cond_init (&state->cond);
+  
+  return state;
+}
+
+void
+gzochid_application_state_free (gzochid_application_state *state)
+{
+  g_mutex_clear (&state->mutex);
+  g_cond_clear (&state->cond);
+  
+  free (state);
+}
+
 gzochid_application_task *
 gzochid_application_task_new (GzochidApplicationContext *context,
 			      gzochid_auth_identity *identity, 

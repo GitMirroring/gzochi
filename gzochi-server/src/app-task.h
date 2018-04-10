@@ -27,6 +27,39 @@
 #include "task.h"
 #include "tx.h"
 
+/* Encapsulates state related to whether an application is ready to submit tasks
+   to the local server's task processing queue. */
+
+struct _gzochid_application_state
+{
+  /* Whether the application has started up and is submitting durable tasks to
+     the local task queue - as opposed to buffering them for later 
+     submission. */
+
+  gboolean is_running; 
+
+  /* List of `guint64' pointers representing durable task oids buffered for 
+     queue submission. */
+
+  GList *queued_task_oids; 
+
+  GMutex mutex; /* Synchronizes access to the running flag and task buffers. */
+  GCond cond; /* Condition for broadcasting changes in running status. */
+};
+
+typedef struct _gzochid_application_state gzochid_application_state;
+
+/* Construct and return a pointer to a new application state object. The memory
+   used by this object should be released via `gzochid_application_state_free'
+   when no longer needed. */
+
+gzochid_application_state *gzochid_application_state_new ();
+
+/* Frees the memory associated with the specified `gzochid_application_state'
+   object. */
+
+void gzochid_application_state_free (gzochid_application_state *);
+
 /* A function type to represent an application-specific task executing on behalf
    of a particular identity. */
 
