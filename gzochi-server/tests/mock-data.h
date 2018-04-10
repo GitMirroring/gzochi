@@ -27,6 +27,9 @@ void
 gzochid_test_mock_data_store (GzochidApplicationContext *,
 			      gzochid_io_serialization *, gpointer, guint64);
 
+void
+gzochid_test_mock_data_clear ();
+
 void 
 gzochid_test_mock_data_initialize (void);
 
