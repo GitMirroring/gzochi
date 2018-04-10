@@ -490,10 +490,30 @@ submit_task (GzochidTaskQueue *task_queue, GzochidTask *task,
   return pending_task;
 }
 
-void
+guint64
 gzochid_schedule_submit_task (GzochidTaskQueue *task_queue, GzochidTask *task)
 {
-  submit_task (task_queue, task, TRUE);
+  pending_task *ptask = submit_task (task_queue, task, TRUE);
+  return ptask->ephemeral_task_id;
+}
+
+gboolean
+gzochid_schedule_remove_task (GzochidTaskQueue *task_queue,
+			      guint64 local_task_id)
+{
+  pending_task_key key = { local_task_id, { 0, 0 } };
+  gboolean ret = FALSE;
+  
+  g_mutex_lock (&task_queue->mutex);
+
+  if (gzochid_seq_hash_table_remove (task_queue->queue, &key))
+    {
+      g_cond_signal (&task_queue->cond);
+      ret = TRUE;
+    }
+  
+  g_mutex_unlock (&task_queue->mutex);
+  return ret;
 }
 
 void 

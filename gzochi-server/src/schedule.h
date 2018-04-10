@@ -41,11 +41,23 @@ void gzochid_schedule_task_queue_start (GzochidTaskQueue *);
 
 void gzochid_schedule_task_queue_stop (GzochidTaskQueue *);
 
-/* Submits the specified task for execution in the specified task queue and 
-   returns immediately. The task will be executed no earlier than its configured
-   execution time. */
+/*
+  Submits the specified task for execution in the specified task queue and 
+  returns immediately. The task will be executed no earlier than its configured
+  execution time.
+  
+  Returns a locally-unique task id that can be used to remove the task from the
+  task queue via `gzochid_schedule_remove_task'. 
+*/
 
-void gzochid_schedule_submit_task (GzochidTaskQueue *, GzochidTask *);
+guint64 gzochid_schedule_submit_task (GzochidTaskQueue *, GzochidTask *);
+
+/* Attempts to remove the task associated with the specified locally-unique id 
+   from the local task queue so that it does not execute. Returns `TRUE' if the
+   task was successfully removed, `FALSE' if the task could not be found
+   (because it is currently executing or has already finished executing). */
+
+gboolean gzochid_schedule_remove_task (GzochidTaskQueue *, guint64);
 
 /* Submits the specified list of tasks for execution in the specified task 
    queue and returns immediately. Each task is submitted in the order specified

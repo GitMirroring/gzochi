@@ -74,7 +74,7 @@ test_application_task_ref ()
   g_object_unref (context);
 }
 
-void
+guint64
 gzochid_schedule_submit_task (GzochidTaskQueue *task_queue, GzochidTask *task)
 {
   task->worker (task->data, NULL);
