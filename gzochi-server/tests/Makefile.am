@@ -510,7 +510,6 @@ test_taskserver_LDADD = \
 	$(top_builddir)/src/libgzochi_metad_la-taskmap-mem.o \
 	$(top_builddir)/src/libgzochid_la-event.o \
 	$(top_builddir)/src/libgzochid_la-resolver.o \
-	$(top_builddir)/src/libgzochid_la-util.o \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GOBJECT_LIBS@
 
 test_taskserver_protocol_CFLAGS = -I$(top_srcdir)/src \

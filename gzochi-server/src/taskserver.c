@@ -32,7 +32,6 @@
 #include "taskmap-mem.h"
 #include "taskmap.h"
 #include "taskserver.h"
-#include "util.h"
 
 #ifdef G_LOG_DOMAIN
 #undef G_LOG_DOMAIN
@@ -283,12 +282,11 @@ send_assign_task (gzochid_client_socket *sock, const char *app, guint64 task_id)
   
   size_t total_len = app_len + 12;
   unsigned char *buf = malloc (sizeof (unsigned char) * (app_len + 12));
-  guint64 encoded_task_oid = gzochid_util_encode_oid (task_id);
   
   gzochi_common_io_write_short (total_len - 3, buf, 0);
   buf[2] = GZOCHID_TASK_PROTOCOL_ASSIGN_TASK;
   memcpy (buf + 3, app, app_len + 1);
-  gzochi_common_io_write_long (encoded_task_oid, buf, app_len + 4);
+  gzochi_common_io_write_long (task_id, buf, app_len + 4);
   
   gzochid_client_socket_write (sock, buf, total_len);
   
@@ -309,12 +307,11 @@ send_unassign_task (gzochid_client_socket *sock, const char *app,
   
   size_t total_len = app_len + 12;
   unsigned char *buf = malloc (sizeof (unsigned char) * (app_len + 12));
-  guint64 encoded_task_oid = gzochid_util_encode_oid (task_id);
   
   gzochi_common_io_write_short (total_len - 3, buf, 0);
   buf[2] = GZOCHID_TASK_PROTOCOL_UNASSIGN_TASK;
   memcpy (buf + 3, app, app_len + 1);
-  gzochi_common_io_write_long (encoded_task_oid, buf, app_len + 4);
+  gzochi_common_io_write_long (task_id, buf, app_len + 4);
   
   gzochid_client_socket_write (sock, buf, total_len);
   

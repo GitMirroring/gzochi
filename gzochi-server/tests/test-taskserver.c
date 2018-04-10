@@ -157,7 +157,7 @@ test_server_disconnected_started (taskserver_fixture *fixture,
   GError *err = NULL;
   GBytes *expected = g_bytes_new_static
     ("\x00\x04\x83""foo\x00"
-     "\x00\x0c\x85""foo\x00\x7b\x00\x00\x00\x00\x00\x00\x00", 22);
+     "\x00\x0c\x85""foo\x00\x00\x00\x00\x00\x00\x00\x00\x7b", 22);
   GBytes *actual = NULL;
     
   gzochi_metad_taskserver_server_connected
@@ -320,7 +320,7 @@ test_server_task_canceled (taskserver_fixture *fixture, gconstpointer user_data)
   GBytes *expected = g_bytes_new_static
     ("\x00\x04\x81""foo\x00"
      "\x00\x04\x83""foo\x00"
-     "\x00\x0c\x87""foo\x00\x7b\x00\x00\x00\x00\x00\x00\x00", 29);
+     "\x00\x0c\x87""foo\x00\x00\x00\x00\x00\x00\x00\x00\x7b", 29);
   GBytes *actual = NULL;
   
   gzochi_metad_taskserver_server_connected
