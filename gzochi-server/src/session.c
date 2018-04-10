@@ -769,7 +769,7 @@ persistence_task_cleanup_worker (GzochidApplicationContext *context,
   free (data);
 }
 
-gzochid_task *
+GzochidTask *
 gzochid_data_persistence_task_new
 (GzochidApplicationContext *context, gzochid_auth_identity *identity, 
  gzochid_io_serialization *serialization, gpointer data, 
@@ -801,7 +801,8 @@ gzochid_data_persistence_task_new
      gzochid_application_reexecuting_transactional_task_worker, execution);
 
   return gzochid_task_immediate_new 
-    (gzochid_application_task_thread_worker, application_task);
+    (gzochid_application_task_thread_worker,
+     (GDestroyNotify) gzochid_application_task_unref, application_task);
 }
 
 void 
@@ -811,14 +812,13 @@ gzochid_client_session_persist (GzochidApplicationContext *context,
 {
   GzochidTaskQueue *task_queue = NULL;
   gzochid_oid_holder *holder = gzochid_oid_holder_new ();
-  gzochid_task *task = gzochid_data_persistence_task_new
+  GzochidTask *task = gzochid_data_persistence_task_new
     (context, session->identity, &gzochid_client_session_serialization, session,
      holder, SESSION_PREFIX);
 
   g_object_get (context, "task-queue", &task_queue, NULL);  
 
-  gzochid_schedule_run_task (task_queue, task);  
-  gzochid_task_free (task);
+  gzochid_schedule_run_task (task_queue, task);
 
   g_object_unref (task_queue);
   

@@ -102,32 +102,12 @@ create_transaction_context (GzochidApplicationContext *app_context)
   return tx_context;
 }
 
-/* Wrapper around `gzochid_task_free' to allow the embedded 
-   `gzochid_application_task' to be unref'd before the outer task is freed. (For
-   obvious reasons, this must only be used on tasks that wrap a 
-   `gzochid_application_task'!) */
-
-static void
-task_free_wrapper (gpointer data)
-{
-  gzochid_task *task = data;
-
-  gzochid_application_task_unref (task->data);
-  gzochid_task_free (task);
-}
-
-/* Releases the resources used by the specified task transaction. The `unref'
-   flag determines whether the application tasks are unref'd (in the case of
-   rollback, in which they will never be executed) or not (in the case of 
-   commit, in which they will be unref'd after execution). */ 
+/* Releases the resources used by the specified task transaction. */ 
 
 static void 
-cleanup_transaction (durable_task_transaction_context *tx_context,
-		     gboolean unref_app_tasks)
+cleanup_transaction (durable_task_transaction_context *tx_context)
 {
-  g_list_free_full
-    (tx_context->scheduled_tasks,
-     unref_app_tasks ? task_free_wrapper : (GDestroyNotify) gzochid_task_free);
+  g_list_free_full (tx_context->scheduled_tasks, g_object_unref);
 
   g_object_unref (tx_context->app_context);
   
@@ -152,13 +132,13 @@ task_commit (gpointer data)
 
   g_list_foreach (tx_context->scheduled_tasks, commit_scheduled_task, data);
 
-  cleanup_transaction (tx_context, FALSE);
+  cleanup_transaction (tx_context);
 }
 
 static void 
 task_rollback (gpointer data)
 { 
-  cleanup_transaction (data, TRUE);
+  cleanup_transaction (data);
 }
 
 static gzochid_transaction_participant task_participant = 
@@ -693,6 +673,8 @@ void gzochid_schedule_durable_task_handle
 
   guint64 tx_timeout_ms = 0;
   struct timeval tx_timeout;
+
+  GzochidTask *task = NULL;
   
   /* The task handle pointer should already be cached in the current transaction
      since it must have been created and persisted via 
@@ -757,6 +739,7 @@ void gzochid_schedule_durable_task_handle
   tx_context->scheduled_tasks = g_list_append 
     (tx_context->scheduled_tasks,
      gzochid_task_new (gzochid_application_task_thread_worker,
+		       (GDestroyNotify) gzochid_application_task_unref,
 		       application_task, task_handle->target_execution_time));
 }
 
@@ -1111,7 +1094,7 @@ schedule_coordinator_task (GzochidApplicationContext *app_context,
 
   gzochid_transactional_application_task_execution *coordinator_execution;
 
-  gzochid_task *task = NULL;
+  GzochidTask *task = NULL;
 
   guint64 tx_timeout_ms = 0;
   struct timeval tx_timeout;
@@ -1159,7 +1142,9 @@ schedule_coordinator_task (GzochidApplicationContext *app_context,
      future, if desired. */
   
   task = gzochid_task_new
-    (gzochid_application_task_thread_worker, gzochid_application_task_new
+    (gzochid_application_task_thread_worker,
+     (GDestroyNotify) gzochid_application_task_unref, 
+     gzochid_application_task_new
      (app_context, gzochid_auth_system_identity (),
       gzochid_application_resubmitting_transactional_task_worker,
       coordinator_execution),

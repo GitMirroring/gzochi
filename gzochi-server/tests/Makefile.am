@@ -491,10 +491,10 @@ test_storage_mem_SOURCES = test-storage-mem.c
 test_storage_mem_LDADD = $(top_builddir)/src/libgzochid_la-storage-mem.o \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@
 
-test_task_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
+test_task_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@
 test_task_SOURCES = test-task.c 
 test_task_LDADD = $(top_builddir)/src/libgzochid_la-task.o \
-	@GLIB_LIBS@
+	@GLIB_LIBS@ @GOBJECT_LIBS@
 
 test_taskmap_mem_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
 test_taskmap_mem_SOURCES = test-taskmap-mem.c

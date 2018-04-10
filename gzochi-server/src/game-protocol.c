@@ -186,7 +186,7 @@ logged_in_task (GzochidApplicationContext *context,
   gzochid_application_task *application_task = NULL;
   gzochid_transactional_application_task_execution *execution = NULL;    
 
-  gzochid_task task;
+  GzochidTask *task = NULL;
   
   gzochid_client_session_persist (context, session, session_oid, &err);
 
@@ -239,12 +239,12 @@ logged_in_task (GzochidApplicationContext *context,
   application_task = gzochid_application_task_new
     (context, gzochid_game_client_get_identity (client), 
      gzochid_application_reexecuting_transactional_task_worker, execution);
-     
-  task.worker = gzochid_application_task_thread_worker;
-  task.data = application_task;
-  gettimeofday (&task.target_execution_time, NULL);
 
-  gzochid_schedule_run_task (client->closure->task_queue, &task);
+  task = gzochid_task_immediate_new
+    (gzochid_application_task_thread_worker,
+     (GDestroyNotify) gzochid_application_task_unref, application_task);
+
+  gzochid_schedule_run_task (client->closure->task_queue, task);
 
   /* If after executing the login task the client is *still* present in the
      client-to-session oid mapping table, safe to assume they've completed the
@@ -278,12 +278,11 @@ logged_in (GzochidApplicationContext *context, gzochid_game_client *client)
     (context, gzochid_game_client_get_identity (client), logged_in_task,
      client);
 
-  gzochid_task *task = gzochid_task_immediate_new
-    (gzochid_application_task_thread_worker, application_task);
+  GzochidTask *task = gzochid_task_immediate_new
+    (gzochid_application_task_thread_worker,
+     (GDestroyNotify) gzochid_application_task_unref, application_task);
 
   gzochid_schedule_submit_task (client->closure->task_queue, task);
-
-  gzochid_task_free (task);
 }
 
 static void 
@@ -384,7 +383,7 @@ disconnected (GzochidApplicationContext *context, gzochid_game_client *client)
 	(context, gzochid_game_client_get_identity (client),
 	 gzochid_application_resubmitting_transactional_task_worker, execution);
 
-      gzochid_task task;
+      GzochidTask *task = NULL;
       
       /* Not necessary to hold a ref to these, as we've transferred them to the
 	 execution. */
@@ -393,9 +392,9 @@ disconnected (GzochidApplicationContext *context, gzochid_game_client *client)
       gzochid_application_task_unref (catch_task);
       gzochid_application_task_unref (cleanup_task);
 
-      task.worker = gzochid_application_task_thread_worker;
-      task.data = application_task;
-      gettimeofday (&task.target_execution_time, NULL);
+      task = gzochid_task_immediate_new
+	(gzochid_application_task_thread_worker,
+	 (GDestroyNotify) gzochid_application_task_unref, application_task);
 
       if (g_hash_table_contains (session_map->oids_to_clients, session_oid))
 	{
@@ -426,7 +425,7 @@ disconnected (GzochidApplicationContext *context, gzochid_game_client *client)
 	  g_hash_table_remove (session_map->clients_to_oids, client);
 	}
       
-      gzochid_schedule_submit_task (client->closure->task_queue, &task);
+      gzochid_schedule_submit_task (client->closure->task_queue, task);
 
       g_mutex_unlock (&session_map->client_mapping_lock);
     }
@@ -485,7 +484,7 @@ received_message (GzochidApplicationContext *context,
       gzochid_application_task *cleanup_task = NULL;
       gzochid_application_task *application_task = NULL;
       gzochid_transactional_application_task_execution *execution = NULL;
-      gzochid_task task;
+      GzochidTask *task = NULL;
 
       data[0] = session_oid;
       data[1] = g_bytes_new (msg, len);
@@ -511,12 +510,12 @@ received_message (GzochidApplicationContext *context,
       application_task = gzochid_application_task_new
 	(context, gzochid_game_client_get_identity (client),
 	 gzochid_application_resubmitting_transactional_task_worker, execution);
-      
-      task.worker = gzochid_application_task_thread_worker;
-      task.data = application_task;
-      gettimeofday (&task.target_execution_time, NULL);
 
-      gzochid_schedule_submit_task (client->closure->task_queue, &task);
+      task = gzochid_task_immediate_new
+	(gzochid_application_task_thread_worker,
+	 (GDestroyNotify) gzochid_application_task_unref, application_task);
+
+      gzochid_schedule_submit_task (client->closure->task_queue, task);
     }
 }
 

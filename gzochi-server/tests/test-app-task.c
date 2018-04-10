@@ -75,14 +75,14 @@ test_application_task_ref ()
 }
 
 void
-gzochid_schedule_submit_task (GzochidTaskQueue *task_queue,
-			      gzochid_task *task)
+gzochid_schedule_submit_task (GzochidTaskQueue *task_queue, GzochidTask *task)
 {
   task->worker (task->data, NULL);
+  g_object_unref (task);
 }
 
 void
-gzochid_schedule_execute_task (gzochid_task *task)
+gzochid_schedule_execute_task (GzochidTask *task)
 {
   task->worker (task->data, NULL);
 }

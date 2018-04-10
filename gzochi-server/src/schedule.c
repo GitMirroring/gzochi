@@ -37,6 +37,82 @@ enum pending_task_state
     GZOCHID_PENDING_TASK_STATE_COMPLETED
   };
 
+/* The pending task structure. Represents the status of a task submitted to a
+   task execution queue. 
+
+   Note that The first member of this struct is a `gzochid_task', which allows 
+   pointers to it to be "upcast" as necessary. */
+
+struct _pending_task
+{
+  GzochidTask *task; /* The "root" configuration of this task. */
+  
+  GCond cond; /* A condition variable to signal when the task state changes. */
+  GMutex mutex; /* The accompanying mutex. */
+
+  guint64 ephemeral_task_id; /* The local task id. */
+  enum pending_task_state state; /* The task state. */
+
+  /* Whether to free this structure on task completion or to allow some other 
+     party - e.g., `gzochid_schedule_run_task' - to handle destruction. */
+
+  gboolean destroy_on_execute; 
+};
+
+typedef struct _pending_task pending_task;
+
+/*
+  Construct and return a new `pending_task' object based on the specified
+  `gzochid_task' structure. The memory used by this object should be released 
+  via `pending_task_free' when no longer needed. 
+
+  If the destroy-on-execute flag is specified, this task will be freed
+  immediately following execution.
+*/
+
+static pending_task *
+pending_task_new (GzochidTask *task, gboolean destroy_on_execute)
+{
+  /* A kind of function-scoped task id counter for generating task ids. Can't
+     use GLib's atomic operations for this, since it doesn't support 64-bit
+     values; 32-bit values are probably not sufficient for the ephemeral task id
+     space of a long-running server node. */
+  
+  static guint64 next_ephemeral_task_id = 0;
+  G_LOCK_DEFINE_STATIC (next_ephemeral_task_id);
+
+  pending_task *ret = malloc (sizeof (pending_task));
+
+  ret->task = g_object_ref_sink (task);
+
+  /* Calculate the next ephemeral task id. */
+  
+  G_LOCK (next_ephemeral_task_id);
+  ret->ephemeral_task_id = next_ephemeral_task_id++;
+  G_UNLOCK (next_ephemeral_task_id);
+  
+  ret->state = GZOCHID_PENDING_TASK_STATE_PENDING;
+  ret->destroy_on_execute = destroy_on_execute;
+  
+  g_cond_init (&ret->cond);
+  g_mutex_init (&ret->mutex);
+ 
+  return ret;
+}
+
+/* Frees the memory associated with the specified `pending_task'. */
+
+static void
+pending_task_free (pending_task *pending_task)
+{
+  g_object_unref (pending_task->task);
+  
+  g_mutex_clear (&pending_task->mutex);
+  g_cond_clear (&pending_task->cond);
+
+  free (pending_task);
+}
+
 /* The pending task key, used to encapsulate chronological ordering and an
    ephemeral id for lookup with the task queue. */
 
@@ -53,25 +129,12 @@ typedef struct _pending_task_key pending_task_key;
    `pending_task_key_free' when no longer needed. */
 
 static pending_task_key *
-pending_task_key_new (struct timeval target_execution_time)
+pending_task_key_new (pending_task *task)
 {
-  /* A kind of function-scoped task id counter for generating task ids. Can't
-     use GLib's atomic operations for this, since it doesn't support 64-bit
-     values; 32-bit values are probably not sufficient for the ephemeral task id
-     space of a long-running server node. */
-  
-  static guint64 next_ephemeral_task_id = 0;
-  G_LOCK_DEFINE_STATIC (next_ephemeral_task_id);
-
   pending_task_key *task_key = malloc (sizeof (pending_task_key));
 
-  /* Calculate the next ephemeral task id. */
-  
-  G_LOCK (next_ephemeral_task_id);
-  task_key->ephemeral_task_id = next_ephemeral_task_id++;
-  G_UNLOCK (next_ephemeral_task_id);
-  
-  task_key->target_execution_time = target_execution_time;
+  task_key->ephemeral_task_id = task->ephemeral_task_id;
+  task_key->target_execution_time = task->task->target_execution_time;
   
   return task_key;
 }
@@ -123,65 +186,6 @@ pending_task_key_equal (gconstpointer a, gconstpointer b)
   const pending_task_key *task_key_b = b;
 
   return task_key_a->ephemeral_task_id == task_key_b->ephemeral_task_id;
-}
-
-/* The pending task structure. Represents the status of a task submitted to a
-   task execution queue. 
-
-   Note that The first member of this struct is a `gzochid_task', which allows 
-   pointers to it to be "upcast" as necessary. */
-
-struct _pending_task
-{
-  gzochid_task base; /* The "root" configuration of this task. */
-  
-  GCond cond; /* A condition variable to signal when the task state changes. */
-  GMutex mutex; /* The accompanying mutex. */
-
-  enum pending_task_state state; /* The task state. */
-
-  /* Whether to free this structure on task completion or to allow some other 
-     party - e.g., `gzochid_schedule_run_task' - to handle destruction. */
-
-  gboolean destroy_on_execute; 
-};
-
-typedef struct _pending_task pending_task;
-
-/*
-  Construct and return a new `pending_task' object based on the specified
-  `gzochid_task' structure. The memory used by this object should be released 
-  via `pending_task_free' when no longer needed. 
-
-  If the destroy-on-execute flag is specified, this task will be freed
-  immediately following execution.
-*/
-
-static pending_task *
-pending_task_new (gzochid_task *task, gboolean destroy_on_execute)
-{
-  pending_task *ret = malloc (sizeof (pending_task));
-
-  ret->base = *task;
-
-  ret->state = GZOCHID_PENDING_TASK_STATE_PENDING;
-  ret->destroy_on_execute = destroy_on_execute;
-  
-  g_cond_init (&ret->cond);
-  g_mutex_init (&ret->mutex);
- 
-  return ret;
-}
-
-/* Frees the memory associated with the specified `pending_task'. */
-
-static void
-pending_task_free (pending_task *pending_task)
-{
-  g_mutex_clear (&pending_task->mutex);
-  g_cond_clear (&pending_task->cond);
-
-  free (pending_task);
 }
 
 /* The task queue structure. */
@@ -328,10 +332,10 @@ static void *
 pending_task_executor_inner (void *data)
 {
   void **args = data;
-  gzochid_task *task = args[0];
+  pending_task *task = args[0];
   gpointer user_data = args[1];
 
-  task->worker (task->data, user_data);
+  task->task->worker (task->task->data, user_data);
 
   return NULL;
 }
@@ -378,12 +382,12 @@ gzochid_schedule_task_executor (gpointer data)
 	  struct timeval current_time;
 	  pending_task_key *task_key = gzochid_seq_hash_table_first_key
 	    (task_queue->queue);
-	  gzochid_task *task = gzochid_seq_hash_table_lookup
+	  pending_task *task = gzochid_seq_hash_table_lookup
 	    (task_queue->queue, task_key);
 
 	  gettimeofday (&current_time, NULL);
 
-	  if (timercmp (&current_time, &task->target_execution_time, >))
+	  if (timercmp (&current_time, &task->task->target_execution_time, >))
 	    {
 	      gzochid_seq_hash_table_remove (task_queue->queue, task_key);
 	      gzochid_thread_pool_push 
@@ -394,7 +398,8 @@ gzochid_schedule_task_executor (gpointer data)
 	      struct timeval interval;
 	      gint64 until = g_get_monotonic_time ();
 	      
-	      timersub (&task->target_execution_time, &current_time, &interval);
+	      timersub (&task->task->target_execution_time, &current_time,
+			&interval);
 
 	      until += interval.tv_sec * G_TIME_SPAN_SECOND + interval.tv_usec;
 	      g_cond_wait_until (&task_queue->cond, &task_queue->mutex, until);
@@ -450,44 +455,31 @@ task_chain_worker (gpointer data, gpointer user_data)
       task_ptr = task_ptr->next;
     }
 
-  g_list_free_full (tasks, (GDestroyNotify) gzochid_task_free);
-}
-
-/* A `GCopyFunc' implementation that returns a clone of the specified 
-   `gzochid_task'. */
-
-static gpointer
-clone_task (gconstpointer src, gpointer data)
-{
-  const gzochid_task *src_task = src;
-
-  return gzochid_task_new
-    (src_task->worker, src_task->data, src_task->target_execution_time);
+  g_list_free_full (tasks, g_object_unref);
 }
 
 void
 gzochid_schedule_submit_task_chain (GzochidTaskQueue *task_queue, GList *tasks)
 {
-  GList *tasks_copy = gzochid_util_list_copy_deep (tasks, clone_task, NULL);
-  gzochid_task task;
+  GList *tasks_copy = gzochid_util_list_copy_deep
+    (tasks, (GCopyFunc) g_object_ref, NULL);
+  GzochidTask *task = NULL;
 
   assert (g_list_length (tasks) > 0);
 
-  task.worker = task_chain_worker;
-  task.data = tasks_copy;
-  task.target_execution_time = 
-    ((gzochid_task *) tasks_copy->data)->target_execution_time;
+  task = gzochid_task_new
+    (task_chain_worker, NULL, tasks_copy,
+     ((GzochidTask *) tasks_copy->data)->target_execution_time);
 
-  gzochid_schedule_submit_task (task_queue, &task);
+  gzochid_schedule_submit_task (task_queue, task);
 }
 
 static pending_task *
-submit_task (GzochidTaskQueue *task_queue, gzochid_task *task,
+submit_task (GzochidTaskQueue *task_queue, GzochidTask *task,
 	     gboolean destroy_on_execute)
 {
-  pending_task_key *pending_task_key = pending_task_key_new
-    (task->target_execution_time);
   pending_task *pending_task = pending_task_new (task, destroy_on_execute);
+  pending_task_key *pending_task_key = pending_task_key_new (pending_task);
   
   g_mutex_lock (&task_queue->mutex);
   gzochid_seq_hash_table_insert
@@ -499,13 +491,13 @@ submit_task (GzochidTaskQueue *task_queue, gzochid_task *task,
 }
 
 void
-gzochid_schedule_submit_task (GzochidTaskQueue *task_queue, gzochid_task *task)
+gzochid_schedule_submit_task (GzochidTaskQueue *task_queue, GzochidTask *task)
 {
   submit_task (task_queue, task, TRUE);
 }
 
 void 
-gzochid_schedule_run_task (GzochidTaskQueue *task_queue, gzochid_task *task)
+gzochid_schedule_run_task (GzochidTaskQueue *task_queue, GzochidTask *task)
 {
   pending_task *pending_task = submit_task (task_queue, task, FALSE);
 
@@ -518,7 +510,7 @@ gzochid_schedule_run_task (GzochidTaskQueue *task_queue, gzochid_task *task)
 }
 
 void 
-gzochid_schedule_execute_task (gzochid_task *task)
+gzochid_schedule_execute_task (GzochidTask *task)
 {
   task->worker (task->data, NULL);
 }

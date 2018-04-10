@@ -45,7 +45,7 @@ void gzochid_schedule_task_queue_stop (GzochidTaskQueue *);
    returns immediately. The task will be executed no earlier than its configured
    execution time. */
 
-void gzochid_schedule_submit_task (GzochidTaskQueue *, gzochid_task *);
+void gzochid_schedule_submit_task (GzochidTaskQueue *, GzochidTask *);
 
 /* Submits the specified list of tasks for execution in the specified task 
    queue and returns immediately. Each task is submitted in the order specified
@@ -60,10 +60,10 @@ void gzochid_schedule_submit_task_chain (GzochidTaskQueue *, GList *);
    waits until it has been executed before returning. The task will be executed
    no earlier than its configured execution time. */
 
-void gzochid_schedule_run_task (GzochidTaskQueue *, gzochid_task *);
+void gzochid_schedule_run_task (GzochidTaskQueue *, GzochidTask *);
 
 /* Synchronously executes the specified task in the calling thread. */
 
-void gzochid_schedule_execute_task (gzochid_task *);
+void gzochid_schedule_execute_task (GzochidTask *);
 
 #endif /* GZOCHID_SCHEDULE_H */

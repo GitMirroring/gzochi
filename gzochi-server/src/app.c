@@ -309,13 +309,11 @@ initialize_async_transactional (gpointer data)
 	 gzochid_scheme_application_initialized_worker,
 	 context->descriptor->properties);
 
-      gzochid_task task;
-
-      task.worker = gzochid_application_task_thread_worker;
-      task.data = application_task;
-      gettimeofday (&task.target_execution_time, NULL);
-
-      gzochid_schedule_execute_task (&task);
+      GzochidTask *task = gzochid_task_immediate_new
+	(gzochid_application_task_thread_worker,
+	 (GDestroyNotify) gzochid_application_task_unref, application_task);
+      
+      gzochid_schedule_execute_task (task);
     }
   else {
     GzochidMetaClient *metaclient = NULL;
@@ -388,11 +386,9 @@ run_async (gpointer data, gpointer user_data)
 static void 
 run (GzochidApplicationContext *app_context)
 {
-  gzochid_task task = { run_async, app_context, { 0 } };
-
-  gettimeofday (&task.target_execution_time, NULL);
-  
-  gzochid_schedule_submit_task (app_context->task_queue, &task);
+  gzochid_schedule_submit_task
+    (app_context->task_queue,
+     gzochid_task_immediate_new (run_async, NULL, app_context));
 }
 
 static void 

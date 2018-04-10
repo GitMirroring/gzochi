@@ -385,15 +385,13 @@ gzochid_application_resubmitting_transactional_task_worker
 
   if (application_task != NULL)
     {
-      gzochid_task task;
+      GzochidTask *task = gzochid_task_immediate_new
+	(gzochid_application_task_thread_worker,
+	 (GDestroyNotify) gzochid_application_task_unref, application_task);
       GzochidTaskQueue *task_queue = NULL;
 
-      task.worker = gzochid_application_task_thread_worker;
-      task.data = application_task;
-      gettimeofday (&task.target_execution_time, NULL);
-
       g_object_get (app_context, "task-queue", &task_queue, NULL);
-      gzochid_schedule_submit_task (task_queue, &task);
+      gzochid_schedule_submit_task (task_queue, task);
       g_object_unref (task_queue);
     }
 }
