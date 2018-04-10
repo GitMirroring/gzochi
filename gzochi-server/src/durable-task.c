@@ -1234,3 +1234,160 @@ gzochid_cancel_periodic_task (GzochidApplicationContext *context,
     (context, &gzochid_durable_application_task_handle_serialization, 
      handle, NULL);
 }
+
+/* The main transaction worker for the queued task scheduling transaction. */
+
+static void
+enqueued_task_transactional_worker (GzochidApplicationContext *app_context,
+				    gzochid_auth_identity *identity,
+				    gpointer data)
+{
+  GError *err = NULL;
+  GList *queued_task_oids = NULL;
+  gzochid_application_state *state = NULL;
+
+  g_object_get (app_context, "app-state", &state, NULL);
+
+  queued_task_oids = state->queued_task_oids;
+  
+  while (queued_task_oids != NULL)
+    {
+      guint64 *task_id_ptr = queued_task_oids->data;
+      gzochid_data_managed_reference *ref = gzochid_data_create_reference_to_oid
+	(app_context, &gzochid_durable_application_task_handle_serialization,
+	 *task_id_ptr);
+
+      gzochid_data_dereference (ref, &err);
+
+      if (err != NULL)
+	gzochid_schedule_durable_task_handle (app_context, ref->obj, &err);
+
+      if (err != NULL)
+	{
+	  /* If we failed to dereference or schedule the task, the transaction 
+	     is likely in a bad state. Shouldn't keep trying with subsequent
+	     tasks. */
+	  
+	  g_error_free (err);
+	  break;
+	}
+
+      queued_task_oids = queued_task_oids->next;
+    }
+}
+
+/* A "catch" task for the queued task scheduling transaction. */
+
+static void
+enqueued_task_catch_worker (GzochidApplicationContext *app_context,
+			    gzochid_auth_identity *identity, gpointer data)
+{
+  /* Log a warning if we failed to schedule the queued durable tasks. */
+  
+  g_warning ("Bootstrapping enqueued tasks for application %s failed.",
+	     gzochid_application_context_get_name (app_context));
+}
+
+/* A "cleanup" task for the queued task scheduling transaction. */
+
+static void
+enqueued_task_cleanup_worker (GzochidApplicationContext *app_context,
+			      gzochid_auth_identity *identity, gpointer data)
+{
+  gzochid_application_state *state = NULL;
+
+  g_object_get (app_context, "app-state", &state, NULL);
+
+  /* Clear out all of the queued task oids, whether we were able to schedule
+     them or not. */
+  
+  g_list_free_full (state->queued_task_oids, free);
+  state->queued_task_oids = NULL;
+}
+
+/* Construct and return a `GzochidTask' that wraps a `gzochid_application_task'
+   that schedules all of the durable tasks that have been enqueud prior to
+   application startup. */
+
+static GzochidTask *
+create_enqueued_task_bootstrap_task (GzochidApplicationContext *app_context)
+{
+  gzochid_application_task *transactional_task = gzochid_application_task_new
+    (app_context, gzochid_auth_system_identity (),
+     enqueued_task_transactional_worker, NULL, NULL);
+  gzochid_application_task *catch_task = gzochid_application_task_new
+    (app_context, gzochid_auth_system_identity (), enqueued_task_catch_worker,
+     NULL, NULL);
+  gzochid_application_task *cleanup_task = gzochid_application_task_new
+    (app_context, gzochid_auth_system_identity (), enqueued_task_cleanup_worker,
+     NULL, NULL);
+  
+  gzochid_transactional_application_task_execution *execution =
+    gzochid_transactional_application_task_execution_new
+    (transactional_task, catch_task, cleanup_task);
+
+  gzochid_application_task *application_task = gzochid_application_task_new
+    (app_context, gzochid_auth_system_identity (),
+     gzochid_application_resubmitting_transactional_task_worker,
+     (GDestroyNotify) gzochid_transactional_application_task_execution_free,
+     execution);
+
+  gzochid_application_task_unref (transactional_task);
+  gzochid_application_task_unref (catch_task);
+  gzochid_application_task_unref (cleanup_task);
+  
+  return gzochid_task_immediate_new
+    (gzochid_application_task_thread_worker,
+     (GDestroyNotify) gzochid_application_task_unref, application_task);
+}
+
+void
+gzochid_start_task_processing (GzochidApplicationContext *app_context)
+{
+  gzochid_application_state *state = NULL;
+  GzochidTaskQueue *task_queue = NULL;
+  
+  g_object_get
+    (app_context, "app-state", &state, "task-queue", &task_queue, NULL);
+  
+  g_mutex_lock (&state->mutex);
+
+  if (state->is_running)
+    g_warning ("Task processing for application %s has already started.",
+	       gzochid_application_context_get_name (app_context));
+  else
+    {
+      /* Scheduling of enqueued durable tasks needs to happen in a 
+	 transaction, and should run asynchronously with respect to this
+	 function, which may be called in response to a notification from the
+	 task server (if running in distributed mode). */
+      
+      if (state->queued_task_oids != NULL)
+
+	/* It's not worth creating the task resubmission task if there's no work
+	   to be done. */
+	
+	gzochid_schedule_submit_task
+	  (task_queue, create_enqueued_task_bootstrap_task (app_context));
+
+      state->is_running = TRUE;
+      g_cond_broadcast (&state->cond);
+    }
+  
+  g_mutex_unlock (&state->mutex);
+  g_object_unref (task_queue);
+}
+
+void
+gzochid_wait_for_start (GzochidApplicationContext *app_context)
+{
+  gzochid_application_state *state = NULL;
+  g_object_get (app_context, "app-state", &state, NULL);
+
+  g_mutex_lock (&state->mutex);
+
+  while (!state->is_running)
+    g_cond_wait (&state->cond, &state->mutex);
+
+  g_mutex_unlock (&state->mutex);
+}

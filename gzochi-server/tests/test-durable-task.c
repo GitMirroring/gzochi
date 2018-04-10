@@ -245,6 +245,7 @@ test_task_chain_simple ()
 
   g_mutex_lock (&test_worker_mutex);
   
+  gzochid_wait_for_start (app_context);
   gzochid_transaction_execute (test_task_chain_inner0, &context);
   
   g_cond_wait (&test_worker_cond, &test_worker_mutex);

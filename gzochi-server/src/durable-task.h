@@ -179,4 +179,15 @@ void gzochid_task_register_serialization
 
 void gzochid_restart_tasks (GzochidApplicationContext *);
 
+/* Marks the specified application as fully started. Any buffered durable tasks 
+   will be immediately submitted to the task execution queue. Any thread waiting
+   for application startup via `gzochid_wait_for_start' will be woken up. */
+
+void gzochid_start_task_processing (GzochidApplicationContext *);
+
+/* Blocks (via a condition variable wait) until the specified application has
+   finished starting up and is ready to process durable tasks. */
+
+void gzochid_wait_for_start (GzochidApplicationContext *);
+
 #endif /* GZOCHID_DURABLE_TASK_H */
