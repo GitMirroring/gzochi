@@ -18,6 +18,9 @@
 #ifndef GZOCHID_TASK_CLIENT_H
 #define GZOCHID_TASK_CLIENT_H
 
+#include <glib.h>
+#include <glib-object.h>
+
 /* The core data client type definitions. */
 
 #define GZOCHID_TYPE_TASK_CLIENT gzochid_task_client_get_type ()
