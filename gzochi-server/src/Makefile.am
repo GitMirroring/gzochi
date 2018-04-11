@@ -57,7 +57,7 @@ noinst_HEADERS = admin.h app-session.h app-store.h app-task.h app.h \
 	resolver.h schedule.h scheme.h scheme-task.h seqhash.h session.h \
 	sessionclient-protocol.h sessionclient.h sessionserver-protocol.h \
 	sessionserver.h socket.h stats.h storage-dataclient.h storage-mem.h \
-	storage.h storageengine.h task.h taskmap-mem.h taskmap.h \
+	storage.h storageengine.h task.h taskclient.h taskmap-mem.h taskmap.h \
 	taskserver-protocol.h taskserver.h threads.h toollib.h tx.h txlog.h \
 	util.h
 
@@ -80,7 +80,7 @@ libgzochid_la_SOURCES = admin.c app-session.c app-store.c app-task.c app.c \
 	reloc.c resolver.c schedule.c scheme.c scheme-task.c seqhash.c \
 	session.c sessionclient-protocol.c sessionclient.c socket.c stats.c \
 	storage-dataclient.c storage-mem.c storage.c storageengine.c task.c \
-	threads.c tx.c txlog.c util.c
+	taskclient.c threads.c tx.c txlog.c util.c
 
 libgzochid_la_LIBADD = api/libgzochid-api.la @GZOCHI_COMMON_LIBS@ \
 	@GUILE_LIBS@ @GLIB_LIBS@ @GOBJECT_LIBS@ @GTHREAD_LIBS@ @GMODULE_LIBS@ \

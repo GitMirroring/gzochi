@@ -69,6 +69,7 @@ test_programs = \
 	test-storage-dataclient \
 	test-storage-mem \
 	test-task \
+	test-taskclient \
 	test-taskmap-mem \
 	test-taskserver \
 	test-taskserver-protocol \
@@ -494,6 +495,21 @@ test_task_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@
 test_task_SOURCES = test-task.c 
 test_task_LDADD = $(top_builddir)/src/libgzochid_la-task.o \
 	@GLIB_LIBS@ @GOBJECT_LIBS@
+
+test_taskclient_CFLAGS = -I$(top_srcdir)/src \
+        @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ @GZOCHI_COMMON_CFLAGS@
+test_taskclient_SOURCES = test-taskclient.c mock-app.c mock-auth.c mock-data.c
+test_taskclient_LDADD = $(top_builddir)/src/libgzochid_la-taskclient.o \
+	$(top_builddir)/src/libgzochid_la-app-task.o \
+	$(top_builddir)/src/libgzochid_la-config.o \
+	$(top_builddir)/src/libgzochid_la-durable-task.o \
+	$(top_builddir)/src/libgzochid_la-event.o \
+	$(top_builddir)/src/libgzochid_la-queue.o \
+	$(top_builddir)/src/libgzochid_la-task.o \
+	$(top_builddir)/src/libgzochid_la-tx.o \
+	$(top_builddir)/src/libgzochid_la-txlog.o \
+	$(top_builddir)/src/libgzochid_la-util.o \
+        @GLIB_LIBS@ @GMODULE_LIBS@ @GOBJECT_LIBS@ @GZOCHI_COMMON_LIBS@
 
 test_taskmap_mem_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
 test_taskmap_mem_SOURCES = test-taskmap-mem.c
