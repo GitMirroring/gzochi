@@ -29,6 +29,7 @@
 #include "durable-task.h"
 #include "gzochid-auth.h"
 #include "schedule.h"
+#include "taskclient.h"
 #include "txlog.h"
 #include "util.h"
 
@@ -53,6 +54,27 @@ struct _durable_task_transaction_context
      commit. */
   
   GList *scheduled_tasks;
+
+  /* Whether there's a connected meta server that shoudl be notified about task
+     events related to this transaction. */
+
+  gboolean should_notify; 
+
+  /* Is this transaction related to task resubmission? */
+
+  gboolean is_resubmitting; 
+  
+  /* Tasks scheduled in this transaction, as a list of `guint64 *'. */
+
+  GList *scheduled_task_oids;
+
+  /* Tasks canceled in this transaction, as a list of `guint64 *'. */
+  
+  GList *canceled_task_oids;
+
+  /* Tasks completed in this transaction, as a list of `guint64 *'. */
+
+  GList *completed_task_oids;
 };
 
 typedef struct _durable_task_transaction_context
@@ -94,11 +116,19 @@ task_prepare (gpointer data)
 static durable_task_transaction_context *
 create_transaction_context (GzochidApplicationContext *app_context)
 {
+  GzochidMetaClient *metaclient =
+    gzochid_application_context_get_metaclient (app_context);
   durable_task_transaction_context *tx_context = 
     calloc (1, sizeof (durable_task_transaction_context));
 
   tx_context->app_context = g_object_ref (app_context);
 
+  if (metaclient != NULL)
+    {
+      tx_context->should_notify = TRUE;
+      g_object_unref (metaclient);
+    }
+  
   return tx_context;
 }
 
@@ -109,19 +139,146 @@ cleanup_transaction (durable_task_transaction_context *tx_context)
 {
   g_list_free_full (tx_context->scheduled_tasks, g_object_unref);
 
+  g_list_free_full (tx_context->scheduled_task_oids, free);
+  g_list_free_full (tx_context->completed_task_oids, free);
+  g_list_free_full (tx_context->canceled_task_oids, free);
+  
   g_object_unref (tx_context->app_context);
   
   free (tx_context);
 }
 
-static void 
-commit_scheduled_task (gpointer task, gpointer user_data)
-{
-  durable_task_transaction_context *tx_context = user_data;
-  GzochidTaskQueue *task_queue = NULL;
+/*
+  Convenience function for handling the task scheduling and, when running in 
+  distributed mode, tascklient notifications related to the side effects of the
+  committing transaction.
+  
+  This function must be called with the application state mutex locked.
+*/
 
-  g_object_get (tx_context->app_context, "task-queue", &task_queue, NULL);  
-  gzochid_schedule_submit_task (task_queue, task);
+static void
+schedule_and_submit (gzochid_application_state *state,
+		     GzochidMetaClient *metaclient,
+		     durable_task_transaction_context *tx_context)
+{
+  GError *err = NULL;
+  GzochidTaskQueue *task_queue = NULL; 
+  GzochidTaskClient *taskclient = NULL;
+
+  GList *scheduled_tasks = tx_context->scheduled_tasks;
+  GList *scheduled_task_oids = tx_context->scheduled_task_oids;
+  GList *completed_task_oids = tx_context->completed_task_oids;
+  GList *canceled_task_oids = tx_context->canceled_task_oids;
+
+  const char *app_name =
+    gzochid_application_context_get_name (tx_context->app_context);
+
+  g_object_get (tx_context->app_context, "task-queue", &task_queue, NULL);
+
+  if (metaclient != NULL)
+    g_object_get (metaclient, "task-client", &taskclient, NULL);
+  
+  while (scheduled_task_oids != NULL)
+    {
+      guint64 *task_oid = scheduled_task_oids->data;
+
+      /* For tasks to actually be scheduled and potentially submitted to the 
+	 taskclient, the application must be running _or_ this transaction must
+	 have been initiated to support durable task resubmission. */	 
+      
+      if (state->is_running || tx_context->is_resubmitting)
+	{
+	  GzochidTask *task = scheduled_tasks->data;
+
+	  /* Submit the task to the local task queue to get a local id... */
+	  
+	  guint64 local_task_id = gzochid_schedule_submit_task
+	    (task_queue, task);	  
+	  
+	  if (tx_context->should_notify)
+	    {
+	      /* ...that can be associated with the task if we're submitting it
+		 to the meta server via the taskclient. */
+	      
+	      gzochid_taskclient_submit_task
+		(taskclient, app_name, *task_oid, local_task_id, &err);
+
+	      if (err != NULL)
+		{
+		  g_warning
+		    ("Failed to submit task %s/%" G_GUINT64_FORMAT
+		     " in distributed mode; aborting task submission: %s",
+		     app_name, *task_oid, err->message);
+
+		  g_error_free (err);
+		  break;
+		}
+	    }
+
+	  scheduled_tasks = scheduled_tasks->next;
+	}
+
+      /* If neither of the conditions above are true, save the oids of the
+	 scheduled tasks for submission when the application fully starts up. */
+      
+      else state->queued_task_oids = g_list_prepend
+	     (state->queued_task_oids, g_memdup (task_oid, sizeof (guint64)));
+
+      scheduled_task_oids = scheduled_task_oids->next;	  
+    }
+
+  if (tx_context->should_notify)
+    {
+      /* Also submit any task completions... */
+      
+      while (completed_task_oids != NULL)
+	{
+	  guint64 *task_oid = completed_task_oids->data;
+	  
+	  gzochid_taskclient_complete_task
+	    (taskclient, app_name, *task_oid, NULL);
+	  completed_task_oids = completed_task_oids->next;
+	}
+
+      /* ...and task cancellations. */
+      
+      while (canceled_task_oids != NULL)
+	{
+	  guint64 *task_oid = canceled_task_oids->data;
+
+	  gzochid_taskclient_cancel_task (taskclient, app_name, *task_oid);
+	  canceled_task_oids = canceled_task_oids->next;
+	}
+    }
+
+  if (tx_context->is_resubmitting)
+    {
+      /* If we're resubmitting tasks because the meta server asked us to, we
+	 need to tell the meta server that we're done. We'll still need to wait
+	 for the meta server to tell us to start normal task processing. */
+      
+      if (tx_context->should_notify)
+	{
+ 	  gzochid_taskclient_complete_resubmission (taskclient, app_name, &err);
+
+	  if (err != NULL)
+	    {
+	      g_warning
+		("Failed to notify metaserver of task resubmission for "
+		 "application %s: %s", app_name, err->message);
+	      g_error_free (err);
+	    }
+	}
+
+      /* If we're not running in distributed mode, we can just start normal
+	 task processing at this point. */
+      
+      else gzochid_start_task_processing (tx_context->app_context);
+    }
+  
+  if (taskclient != NULL)
+    g_object_unref (taskclient);
+
   g_object_unref (task_queue);
 }
 
@@ -130,9 +287,25 @@ task_commit (gpointer data)
 {
   durable_task_transaction_context *tx_context = data;
 
-  g_list_foreach (tx_context->scheduled_tasks, commit_scheduled_task, data);
+  const char *app_name =
+    gzochid_application_context_get_name (tx_context->app_context);
+  GzochidMetaClient *metaclient = gzochid_application_context_get_metaclient
+    (tx_context->app_context);
+  gzochid_application_state *state = NULL;
+  
+  g_object_get (tx_context->app_context, "app-state", &state, NULL);
+
+  g_mutex_lock (&state->mutex);
+  if (metaclient == NULL && !state->is_running && !tx_context->is_resubmitting)
+    g_warning ("Application %s not marked as running or resubmitting; aborting "
+	       "task submission.", app_name);
+  else schedule_and_submit (state, metaclient, tx_context);
+  g_mutex_unlock (&state->mutex);
 
   cleanup_transaction (tx_context);
+
+  if (metaclient != NULL)
+    g_object_unref (metaclient);
 }
 
 static void 
@@ -382,72 +555,6 @@ create_pending_task_binding (guint64 oid)
   return g_string_free (str, FALSE);
 }
 
-void 
-gzochid_restart_tasks (GzochidApplicationContext *context)
-{
-  guint64 oid;
-  GError *err = NULL;
-  char *next_binding = NULL;
-  int num_tasks = 0;
-
-  gzochid_tx_info (context, "Resubmitting durable tasks.");
-  next_binding = gzochid_data_next_binding_oid 
-    (context, PENDING_TASK_PREFIX, &oid, &err);
-
-  assert (err == NULL);
-
-  while (next_binding != NULL 
-	 && strncmp (PENDING_TASK_PREFIX, next_binding, 14) == 0)
-    {
-      char *next_next_binding = NULL;
-      gzochid_data_managed_reference *handle_reference = 
-	gzochid_data_create_reference_to_oid 
-	(context, &gzochid_durable_application_task_handle_serialization, oid);
-
-      gzochid_data_dereference (handle_reference, &err);
-
-      if (err != NULL)
-	{
-	  assert (err->code == GZOCHID_DATA_ERROR_NOT_FOUND);
-
-	  gzochid_tx_warning 
-	    (context, "Task handle not found for resubmitted task.");
-	  g_error_free (err);
-
-	  err = NULL;
-	  
-	  gzochid_data_remove_binding (context, next_binding, &err);
-	  assert (err == NULL);
-	}
-      else 
-	{
-	  gzochid_schedule_durable_task_handle
-	    (context, handle_reference->obj, &err);
-
-	  /* There's no reason this should fail: In this context it's being 
-	     scheduled with a single active thread with an infinite transaction
-	     timeout. */
-	  
-	  assert (err == NULL);
-	  
-	  num_tasks++;
-	}
-
-      next_next_binding = 
-	gzochid_data_next_binding_oid (context, next_binding, &oid, &err);
-
-      assert (err == NULL);
-
-      free (next_binding);
-      next_binding = next_next_binding;
-    }
-
-  if (num_tasks == 1)
-    gzochid_tx_info (context, "Resubmitted 1 task.", num_tasks);
-  else if (num_tasks > 1)
-    gzochid_tx_info (context, "Resubmitted %d tasks.", num_tasks);
-  else gzochid_tx_info (context, "No tasks found to resubmit.");
-}
 
 gzochid_durable_application_task_handle *
 gzochid_create_durable_application_task_handle
@@ -498,6 +605,8 @@ durable_task_application_worker (GzochidApplicationContext *context,
 				 gzochid_auth_identity *identity, gpointer data)
 {
   GError *err = NULL;
+  durable_task_transaction_context *tx_context = join_transaction (context);
+
   gzochid_durable_application_task *task = data;
   gzochid_data_managed_reference *handle_reference =
     gzochid_data_create_reference_to_oid
@@ -549,6 +658,15 @@ durable_task_application_worker (GzochidApplicationContext *context,
 	  g_error_free (err);
 	  return;
 	}
+
+      if (tx_context->should_notify)
+
+	/* Only need to track completions if we're going to be sending them to
+	   the meta server. */
+	
+	tx_context->completed_task_oids = g_list_append
+	  (tx_context->completed_task_oids,
+	   g_memdup (&task->handle_oid, sizeof (guint64)));
     }
   else
     {
@@ -733,6 +851,18 @@ void gzochid_schedule_durable_task_handle
   
   tx_context->scheduled_tasks = g_list_append 
     (tx_context->scheduled_tasks, g_object_ref_sink (task));
+
+  /*
+    Save the oid of the durable task that's going to be scheduled, so that we
+    can send it to the meta server if we're running in distributed mode, or
+    buffer it locally if the application isn't fully started.
+  
+    It's critical that these lists have the same ordering relative to each 
+    other.
+  */
+
+  tx_context->scheduled_task_oids = g_list_append
+    (tx_context->scheduled_task_oids, g_memdup (oid, sizeof (guint64)));
 }
 
 /*
@@ -1128,6 +1258,10 @@ schedule_coordinator_task (GzochidApplicationContext *app_context,
 
   tx_context->scheduled_tasks = g_list_append 
     (tx_context->scheduled_tasks, g_object_ref_sink (task));
+
+  /* Track task oids relative to scheduled tasks, similar to what we do when
+     scheduling a durable task handle above. */
+  
   tx_context->scheduled_task_oids = g_list_append
     (tx_context->scheduled_task_oids, g_memdup (oid, sizeof (guint64)));
 }
@@ -1228,11 +1362,102 @@ void
 gzochid_cancel_periodic_task (GzochidApplicationContext *context, 
 			      gzochid_periodic_task_handle *handle)
 {
+  GError *local_err = NULL;
+  durable_task_transaction_context *tx_context = join_transaction (context);
+  
   handle->repeats = FALSE;
 
   gzochid_data_mark 
     (context, &gzochid_durable_application_task_handle_serialization, 
      handle, NULL);
+
+  if (tx_context->should_notify)
+    {
+      /* Only need to save canceled task oids if we're going to be submitting
+	 them to the meta server upon commit... */
+      
+      gzochid_data_managed_reference *ref = gzochid_data_create_reference
+	(context, &gzochid_durable_application_task_handle_serialization,
+	 handle, &local_err);
+
+      tx_context->canceled_task_oids = g_list_append
+	(tx_context->canceled_task_oids,
+	 g_memdup (&ref->oid, sizeof (guint64)));
+    }
+}
+
+void 
+gzochid_restart_tasks (GzochidApplicationContext *context)
+{
+  guint64 oid;
+  GError *err = NULL;
+  char *next_binding = NULL;
+  int num_tasks = 0;
+
+  durable_task_transaction_context *tx_context = join_transaction (context);
+
+  /* Need to mark this transaction as being related to task resubmission, since
+     that information will change the behavior somewhat during commit. */
+  
+  tx_context->is_resubmitting = TRUE;
+  
+  gzochid_tx_info (context, "Resubmitting durable tasks.");
+  next_binding = gzochid_data_next_binding_oid 
+    (context, PENDING_TASK_PREFIX, &oid, &err);
+
+  assert (err == NULL);
+
+  while (next_binding != NULL 
+	 && strncmp (PENDING_TASK_PREFIX, next_binding, 14) == 0)
+    {
+      char *next_next_binding = NULL;
+      gzochid_data_managed_reference *handle_reference = 
+	gzochid_data_create_reference_to_oid 
+	(context, &gzochid_durable_application_task_handle_serialization, oid);
+
+      gzochid_data_dereference (handle_reference, &err);
+
+      if (err != NULL)
+	{
+	  assert (err->code == GZOCHID_DATA_ERROR_NOT_FOUND);
+
+	  gzochid_tx_warning 
+	    (context, "Task handle not found for resubmitted task.");
+	  g_error_free (err);
+
+	  err = NULL;
+	  
+	  gzochid_data_remove_binding (context, next_binding, &err);
+	  assert (err == NULL);
+	}
+      else 
+	{
+	  gzochid_schedule_durable_task_handle
+	    (context, handle_reference->obj, &err);
+
+	  /* There's no reason this should fail: In this context it's being 
+	     scheduled with a single active thread with an infinite transaction
+	     timeout. */
+	  
+	  assert (err == NULL);
+	  
+	  num_tasks++;
+	}
+
+      next_next_binding = 
+	gzochid_data_next_binding_oid (context, next_binding, &oid, &err);
+
+      assert (err == NULL);
+
+      free (next_binding);
+      next_binding = next_next_binding;
+    }
+
+  if (num_tasks == 1)
+    gzochid_tx_info (context, "Resubmitted 1 task.", num_tasks);
+  else if (num_tasks > 1)
+    gzochid_tx_info (context, "Resubmitted %d tasks.", num_tasks);
+  else gzochid_tx_info (context, "No tasks found to resubmit.");
 }
 
 /* The main transaction worker for the queued task scheduling transaction. */
