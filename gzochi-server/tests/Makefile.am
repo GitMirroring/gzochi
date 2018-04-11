@@ -70,6 +70,7 @@ test_programs = \
 	test-storage-mem \
 	test-task \
 	test-taskclient \
+	test-taskclient-protocol \
 	test-taskmap-mem \
 	test-taskserver \
 	test-taskserver-protocol \
@@ -510,6 +511,14 @@ test_taskclient_LDADD = $(top_builddir)/src/libgzochid_la-taskclient.o \
 	$(top_builddir)/src/libgzochid_la-txlog.o \
 	$(top_builddir)/src/libgzochid_la-util.o \
         @GLIB_LIBS@ @GMODULE_LIBS@ @GOBJECT_LIBS@ @GZOCHI_COMMON_LIBS@
+
+test_taskclient_protocol_CFLAGS = -I$(top_srcdir)/src \
+        @GLIB_CFLAGS@ @GOBJECT_CFLAGS@ @GZOCHI_COMMON_CFLAGS@
+test_taskclient_protocol_SOURCES = test-taskclient-protocol.c
+test_taskclient_protocol_LDADD = \
+	$(top_builddir)/src/libgzochid_la-taskclient-protocol.o \
+	$(top_builddir)/src/libgzochid_la-protocol-common.o \
+        @GLIB_LIBS@ @GOBJECT_LIBS@ @GZOCHI_COMMON_LIBS@
 
 test_taskmap_mem_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
 test_taskmap_mem_SOURCES = test-taskmap-mem.c

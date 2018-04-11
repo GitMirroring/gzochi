@@ -1,5 +1,5 @@
 /* metaclient-protocol.c: Implementation of metaclient protocol.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -32,6 +32,8 @@
 #include "protocol-common.h"
 #include "sessionclient-protocol.h"
 #include "sessionclient.h"
+#include "taskclient-protocol.h"
+#include "taskclient.h"
 
 /* This protocol implementation is a "router" for segments of the meta protocol
    that correspond to more specific client components; overall connection
@@ -134,7 +136,7 @@ client_dispatch (const GByteArray *buffer, gpointer user_data)
 
   while (remaining >= 3)
     {
-      char opcode = 0;
+      unsigned char opcode = 0;
       unsigned short len = gzochi_common_io_read_short
         ((unsigned char *) buffer->data, offset);
       
@@ -217,8 +219,28 @@ client_dispatch (const GByteArray *buffer, gpointer user_data)
 	    g_object_unref (sessionclient);
 	    
 	    break;
-	  }	        
+	  }
+	case GZOCHID_TASK_PROTOCOL_RESUBMIT_TASKS:
+	case GZOCHID_TASK_PROTOCOL_APP_STARTED:
+	case GZOCHID_TASK_PROTOCOL_ASSIGN_TASK:
+	case GZOCHID_TASK_PROTOCOL_UNASSIGN_TASK:
+	  {
+	    GzochidTaskClient *taskclient = NULL;
+	    GByteArray *delegate_buffer = g_byte_array_sized_new (len);
 
+	    g_object_get (client, "task-client", &taskclient, NULL);
+	    
+	    g_byte_array_append
+	      (delegate_buffer, buffer->data + offset - 2, len + 2);
+	    gzochid_taskclient_client_protocol.dispatch
+	      (delegate_buffer, taskclient);
+
+	    g_byte_array_unref (delegate_buffer);
+	    g_object_unref (taskclient);
+	    
+	    break;
+	  }
+	  
 	default:
 	  g_warning ("Unexpected opcode %d received from client", opcode);
 	}

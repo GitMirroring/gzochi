@@ -43,6 +43,7 @@
 #include "storage-mem.h"
 #include "storageengine.h"
 #include "stats.h"
+#include "taskclient.h"
 
 #define DEFAULT_TX_TIMEOUT_MS 100
 #define SERVER_FS_DATA_DEFAULT "/var/gzochid/data"
@@ -290,6 +291,13 @@ initialize_load_paths (GzochidApplicationContext *app_context)
   G_UNLOCK (load_path);
 }
 
+/*
+  Completes the initialization of an application running on a server in a 
+  single-node configuration.
+
+  This function should be run inside a transaction.
+*/
+
 static void 
 initialize_async_transactional (gpointer data)
 {
@@ -304,6 +312,9 @@ initialize_async_transactional (gpointer data)
 
   if (!initialized)
     {
+      /* Execute the Scheme `initialized' callback if this is the first time the
+	 application has ever been run. */
+      
       gzochid_application_task *application_task =
 	gzochid_application_task_new
 	(context, system_identity,
@@ -316,37 +327,26 @@ initialize_async_transactional (gpointer data)
       
       gzochid_schedule_execute_task (task);
     }
-  else {
-    GzochidMetaClient *metaclient = NULL;
+  else
+    {
+      /* Or attempt to sweep old client sessions if the application has run
+	 before... */
+      
+      gzochid_sweep_client_sessions (context, &err);
+	  
+      if (err != NULL)
+	{
+	  g_warning
+	    ("Failed to sweep sessions for application '%s'; stopping: %s.",
+	     context->descriptor->name, err->message);
+	  
+	  g_error_free (err);
+	}
 
-    g_object_get
-      (context->metaclient_container, "metaclient", &metaclient, NULL);
-    
-    if (metaclient == NULL)
-      {
-	gzochid_sweep_client_sessions (context, &err);
-	
-	if (err != NULL)
-	  {
-	    g_warning
-	      ("Failed to sweep sessions for application '%s'; stopping: %s.",
-	       context->descriptor->name, err->message);
-	    
-	    g_error_free (err);
-	  }
-	else gzochid_restart_tasks (context);
-      }
-    else
-      {
-	g_object_unref (metaclient);
-
-	/* TODO: This needs to be solved at some point; possibly by the same 
-	   mechanism that supports other singleton-oriented activities, e.g. 
-	   task execution. */
-  
-	g_message ("Not sweeping old sessions; running in distributed mode.");
-      }
-  }
+      /* ...and then resubmit durable tasks and restart task processing. */
+      
+      else gzochid_restart_tasks (context);
+    }
 }
 
 static gboolean
@@ -369,12 +369,40 @@ ready_async (GzochidApplicationContext *context)
 static void *
 run_async_guile (void *data)
 {
-  if (!ready_async (data))
+  GzochidApplicationContext *app_context = data;
+  GzochidMetaClient *metaclient = NULL;
+  
+  if (!ready_async (app_context))
     return NULL;
 
-  gzochid_application_transaction_execute 
-    (data, initialize_async_transactional, data);
+  metaclient = gzochid_application_context_get_metaclient (app_context);
 
+  if (metaclient == NULL)
+    {
+      /* If we're running in a single-node configuration, launch a task to
+	 finish boostrapping the application. */
+      
+      gzochid_application_transaction_execute 
+	(data, initialize_async_transactional, app_context);
+      gzochid_start_task_processing (app_context);
+    }
+  else
+    {
+      GzochidTaskClient *taskclient = NULL;
+      const char *app_name = gzochid_application_context_get_name (app_context);
+      
+      g_object_get (metaclient, "task-client", &taskclient, NULL);
+
+      /* If we're running in distributed mode, tell the task server we're
+	 running this application and let the task server protocol take care of
+	 the rest of the bootstrap process. */
+      
+      gzochid_taskclient_start_application (taskclient, app_name);
+
+      g_object_unref (taskclient);
+      g_object_unref (metaclient);
+    }
+  
   return NULL;
 }
 

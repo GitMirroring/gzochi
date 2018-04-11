@@ -30,8 +30,10 @@
 #include "httpd.h"
 #include "metaclient.h"
 #include "resolver.h"
+#include "schedule.h"
 #include "socket.h"
 #include "sessionclient.h"
+#include "taskclient.h"
 
 struct _GzochidHttpServer
 {
@@ -56,6 +58,12 @@ gzochid_http_server_get_base_url (GzochidHttpServer *server)
 
 GType
 gzochid_game_server_get_type ()
+{
+  return G_TYPE_OBJECT;
+}
+
+GType
+gzochid_task_queue_get_type ()
 {
   return G_TYPE_OBJECT;
 }
@@ -220,6 +228,66 @@ static void gzochid_session_client_class_init (GzochidSessionClientClass *klass)
 }
 
 static void gzochid_session_client_init (GzochidSessionClient *self)
+{
+}
+
+struct _GzochidTaskClient
+{
+  GObject parent_instance;
+};
+
+G_DEFINE_TYPE (GzochidTaskClient, gzochid_task_client, G_TYPE_OBJECT);
+
+enum gzochid_task_client_properties
+  {
+    PROP_TASK_CLIENT_GAME_SERVER = 1,    
+    PROP_TASK_CLIENT_TASK_QUEUE,
+    PROP_TASK_CLIENT_SOCKET,
+    N_TASK_CLIENT_PROPERTIES
+  };
+
+static GParamSpec *taskclient_obj_properties[N_TASK_CLIENT_PROPERTIES] =
+  { NULL };
+
+static void
+gzochid_task_client_dispose (GObject *gobject)
+{
+}
+
+static void
+gzochid_task_client_set_property (GObject *object, guint property_id,
+				  const GValue *value, GParamSpec *pspec)
+{
+}
+
+static void
+gzochid_task_client_class_init (GzochidTaskClientClass *klass)
+{
+  GObjectClass *object_class = G_OBJECT_CLASS (klass);
+
+  object_class->dispose = gzochid_task_client_dispose;
+  object_class->set_property = gzochid_task_client_set_property;
+  
+  taskclient_obj_properties[PROP_TASK_CLIENT_GAME_SERVER] =
+    g_param_spec_object
+    ("game-server", "game-server", "The game protocol server",
+     G_TYPE_OBJECT, G_PARAM_WRITABLE | G_PARAM_CONSTRUCT);
+  
+  taskclient_obj_properties[PROP_TASK_CLIENT_TASK_QUEUE] = g_param_spec_object
+    ("task-queue", "task-queue", "The global task queue",
+     GZOCHID_TYPE_TASK_QUEUE, G_PARAM_WRITABLE | G_PARAM_CONSTRUCT);
+
+  taskclient_obj_properties[PROP_TASK_CLIENT_SOCKET] =
+    g_param_spec_pointer
+    ("reconnectable-socket", "socket", "The meta client's reconnectable socket",
+     G_PARAM_WRITABLE | G_PARAM_CONSTRUCT);
+
+  g_object_class_install_properties
+    (object_class, N_TASK_CLIENT_PROPERTIES, taskclient_obj_properties);
+}
+
+static void
+gzochid_task_client_init (GzochidTaskClient *self)
 {
 }
 

@@ -36,6 +36,7 @@
     disconnected. 
   - "data-client" returns a reference to a `GzochidDataClient'
   - "session-client" returns a reference to a `GzochidSessionClient'
+  - "task-client" returns a reference to a `GzochidTaskClient'
   
   The meta client is not eligible for injection as a dependency by 
   `gzochid_resolver_require'.
