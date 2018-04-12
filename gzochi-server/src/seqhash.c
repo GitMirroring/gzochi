@@ -122,12 +122,22 @@ gzochid_seq_hash_table_insert (gzochid_seq_hash_table *seq_hash_table,
   
   g_mutex_lock (&seq_hash_table->mutex);
 
-  if (!g_hash_table_contains (seq_hash_table->table, key))
-    g_sequence_insert_sorted (seq_hash_table->key_sequence, key,
-			      key_compare_data_func, seq_hash_table);
-  else ret = FALSE;
-  
-  g_hash_table_insert (seq_hash_table->table, key, value);
+  if (g_hash_table_contains (seq_hash_table->table, key))
+    {
+      /* If we're about to replace the key in the hash table, we need to replace
+	 it in the sequence as well, since the key destroy function (if 
+	 configured) it will be called on the existing key. */
+      
+      GSequenceIter *iter = g_sequence_lookup
+	(seq_hash_table->key_sequence, key, key_compare_data_func,
+	 seq_hash_table);
+
+      g_sequence_set (iter, key);
+    }
+  else g_sequence_insert_sorted (seq_hash_table->key_sequence, key,
+				 key_compare_data_func, seq_hash_table);
+
+  ret = g_hash_table_insert (seq_hash_table->table, key, value);
   
   g_mutex_unlock (&seq_hash_table->mutex);
   return ret;
