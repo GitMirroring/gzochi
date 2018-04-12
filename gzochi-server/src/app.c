@@ -326,6 +326,8 @@ initialize_async_transactional (gpointer data)
 	 (GDestroyNotify) gzochid_application_task_unref, application_task);
       
       gzochid_schedule_execute_task (task);
+
+      g_object_unref (task);
     }
   else
     {
