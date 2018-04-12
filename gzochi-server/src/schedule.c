@@ -159,11 +159,17 @@ pending_task_key_compare (gconstpointer a, gconstpointer b)
   if (task_key_a->target_execution_time.tv_sec <
       task_key_b->target_execution_time.tv_sec)
     return -1;
-  else if (task_key_a->target_execution_time.tv_sec 
-	   > task_key_b->target_execution_time.tv_sec)
+  else if (task_key_a->target_execution_time.tv_sec >
+	   task_key_b->target_execution_time.tv_sec)
     return 1;
-  else return task_key_a->target_execution_time.tv_usec 
-	 - task_key_b->target_execution_time.tv_usec;  
+  else if (task_key_a->target_execution_time.tv_usec <
+	   task_key_b->target_execution_time.tv_usec)
+    return -1;
+  else if (task_key_a->target_execution_time.tv_usec >
+	   task_key_b->target_execution_time.tv_usec)
+    return 1;
+  else return gzochid_util_guint64_compare
+	 (&task_key_a->ephemeral_task_id, &task_key_b->ephemeral_task_id);
 }
 
 /* A `GHashFunc' implementation that hashes a `pending_task_key' by its 
@@ -382,7 +388,11 @@ gzochid_schedule_task_executor (gpointer data)
 	  struct timeval current_time;
 	  pending_task_key *task_key = gzochid_seq_hash_table_first_key
 	    (task_queue->queue);
-	  pending_task *task = gzochid_seq_hash_table_lookup
+	  pending_task *task = NULL;
+
+	  assert (task_key != NULL);
+	  
+	  task = gzochid_seq_hash_table_lookup
 	    (task_queue->queue, task_key);
 
 	  gettimeofday (&current_time, NULL);
