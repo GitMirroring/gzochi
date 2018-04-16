@@ -757,7 +757,12 @@ assign_unmapped_tasks (GzochiMetadTaskServer *taskserver, const char *app)
 	  if (application_server_ptr == NULL)
 	    application_server_ptr = application_servers;
 	}
+
+      g_array_unref (unmapped_tasks);
     }
+
+  g_list_free (connected_server_states);
+  g_list_free (application_servers);
 }
 
 /* A `GFunc' implementation to use for invoking `assign_unmap_tasks' over each
