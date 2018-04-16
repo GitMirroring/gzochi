@@ -15,11 +15,14 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <assert.h>
 #include <glib.h>
 #include <glib-object.h>
+#include <limits.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "app.h"
 #include "app-factory.h"
@@ -43,13 +46,15 @@ const char TEST_DESCRIPTOR[] = "<?xml version=\"1.0\" ?>\n"
 GzochidApplicationContext *
 gzochid_create_test_application_with_context (GzochidResolutionContext *context)
 {
+  char cwd[PATH_MAX];
   FILE *descriptor_file = fmemopen
     ((char *) TEST_DESCRIPTOR, strlen (TEST_DESCRIPTOR), "r");
   GzochidApplicationDescriptor *descriptor =
     gzochid_config_parse_application_descriptor (descriptor_file);
   GzochidApplicationContext *app_context = NULL;
 
-  descriptor->deployment_root = strdup ("/dev/null");
+  assert (getcwd (cwd, sizeof (cwd)) != NULL);    
+  descriptor->deployment_root = strdup (cwd);
   gzochid_resolver_provide (context, G_OBJECT (descriptor), NULL);
   
   app_context = gzochid_resolver_require_full
