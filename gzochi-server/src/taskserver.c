@@ -403,7 +403,7 @@ assign_and_notify (GzochiMetadTaskServer *taskserver,
   GError *taskmap_err = NULL;
   
   taskmap_iface->map_task
-    (taskserver->taskmap, app, server_state->node_id, task_id, &taskmap_err);
+    (taskserver->taskmap, app, task_id, server_state->node_id, &taskmap_err);
 
   assert (taskmap_err == NULL);
 
