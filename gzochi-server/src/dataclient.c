@@ -1,5 +1,5 @@
 /* dataclient.c: Dataserver client for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -80,18 +80,31 @@ struct _dataclient_callback_registration
 typedef struct _dataclient_callback_registration
 dataclient_callback_registration;
 
+/* Captures callback configuration for a request a block of oids issued through
+   the data client. */
+
+struct _dataclient_oids_callback_registration
+{
+  /* The oids callback function. */
+
+  gzochid_dataclient_oids_callback oids_callback; 
+
+  gpointer oids_callback_data; /* Closure data for the oids callback. */  
+};
+
+typedef struct _dataclient_oids_callback_registration
+dataclient_oids_callback_registration;
+
 /* Holds the state of active callbacks for value and oid requests. */
 
 struct _dataclient_callback_queue
 {  
   GMutex mutex; /* Mutex to protect the list of registrations */
 
-  /* The oids callback function. */
-
-  gzochid_dataclient_oids_callback oids_callback; 
-
-  gpointer oids_callback_data; /* Closure data for the oids callback. */  
-
+  /* List of `dataclient_oids_callback_resitration' objects. */
+  
+  GList *oids_callback_registrations;
+  
   /* List of `dataclient_callback_registration' objects. */
 
   GList *callback_registrations; 
@@ -279,12 +292,30 @@ create_callback
   return registration;
 }
 
+/* Create and return a new oid callback registration object with the specified
+   callback function and associated user data pointer. This object should freed
+   via `free' when no longer needed. */
+
+static dataclient_oids_callback_registration *
+create_oids_callback (gzochid_dataclient_oids_callback oids_callback,
+		      gpointer oids_callback_data)
+{
+  dataclient_oids_callback_registration *registration =
+    malloc (sizeof (dataclient_oids_callback_registration));
+
+  registration->oids_callback = oids_callback;
+  registration->oids_callback_data = oids_callback_data;
+  
+  return registration;
+}
+
 /* Frees the callback queue structure, including all pending callbacks. */
 
 static void
 free_callback_queue (dataclient_callback_queue *queue)
 {
   g_mutex_clear (&queue->mutex);
+  g_list_free_full (queue->oids_callback_registrations, free);
   g_list_free_full (queue->callback_registrations, free);
   free (queue);
 }
@@ -314,8 +345,7 @@ acquire_callback_queue (GzochidDataClient *client, char *app)
 
       g_mutex_init (&queue->mutex);
 
-      queue->oids_callback = NULL;
-      queue->oids_callback_data = NULL;
+      queue->oids_callback_registrations = NULL;
       queue->callback_registrations = NULL;
 
       g_hash_table_insert
@@ -404,18 +434,23 @@ gzochid_dataclient_received_oids (GzochidDataClient *client,
 
   /* If somebody's waiting for oids, let them know. */
   
-  if (queue->oids_callback != NULL)
+  if (queue->oids_callback_registrations != NULL)
     {
+      dataclient_oids_callback_registration *registration =
+	queue->oids_callback_registrations->data;
+      
+      queue->oids_callback_registrations = g_list_delete_link
+	(queue->oids_callback_registrations,
+	 queue->oids_callback_registrations);
+
       gzochid_trace ("Received oid block { %" G_GUINT64_FORMAT
 		     "/%d }; invoking callback.", response->block.block_start,
 		     response->block.block_size);
 
-      queue->oids_callback (response->block, queue->oids_callback_data);
+      registration->oids_callback
+	(response->block, registration->oids_callback_data);
 
-      /* Null out the oids callback after receipt. */
-      
-      queue->oids_callback = NULL;
-      queue->oids_callback_data = NULL;
+      free (registration);
     }
   else g_debug ("Received oid block { %" G_GUINT64_FORMAT
 		"/%d }, but no pending callbacks.", response->block.block_start,
@@ -437,13 +472,10 @@ gzochid_dataclient_reserve_oids (GzochidDataClient *client, char *app,
   write_message (client, GZOCHID_DATA_PROTOCOL_REQUEST_OIDS, message_bytes);
   g_bytes_unref (message_bytes);
 
-  /* The client is responsible for synchronizing / serializing calls to this
-     function. */
+  queue->oids_callback_registrations = g_list_append
+    (queue->oids_callback_registrations,
+     create_oids_callback (callback, user_data));
   
-  assert (queue->oids_callback == NULL);
-  queue->oids_callback = callback;
-  queue->oids_callback_data = user_data;
-
   release_callback_queue (queue);
 }
 
