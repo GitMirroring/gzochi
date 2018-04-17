@@ -617,13 +617,10 @@ test_submit_assigned_task (taskclient_fixture *fixture, gconstpointer user_data)
   g_private_set (&name_key, NULL);
 
   gzochid_taskclient_submit_task
-    (fixture->taskclient, "test", task_id, 123, &err);
-  g_assert_error (err, GZOCHID_TASKCLIENT_ERROR,
-		  GZOCHID_TASKCLIENT_ERROR_TASK_ALREADY_MAPPED);
+    (fixture->taskclient, "test", task_id, 123, NULL);
 
+  g_assert_no_error (err);
   g_assert_cmpint (fixture->socket->bytes_received->len, ==, 0);
-  
-  g_error_free (err);
 }
 
 static void

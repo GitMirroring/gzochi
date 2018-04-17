@@ -560,17 +560,16 @@ gzochid_taskclient_submit_task (GzochidTaskClient *taskclient, const char *app,
       if (!g_hash_table_contains (task_state->qualified_task_to_local_task,
 				  &task_id))
 	{
-	  g_hash_table_insert (task_state->qualified_task_to_local_task,
-			       g_memdup (&task_id, sizeof (guint64)),
-			       g_memdup (&local_task_id, sizeof (guint64)));
-	  
 	  if (notify_server)
 	    send_submit_task (taskclient->socket, app, task_id);
 	}
-      else g_set_error
-	     (err, GZOCHID_TASKCLIENT_ERROR,
-	      GZOCHID_TASKCLIENT_ERROR_TASK_ALREADY_MAPPED,
-	      "Task %s/%" G_GUINT64_FORMAT " is already mapped.", app, task_id);
+      else g_debug ("Not notifying server of already-mapped task %s/%"
+		    G_GUINT64_FORMAT "; updated its local task id.", app,
+		    task_id);
+      
+      g_hash_table_insert (task_state->qualified_task_to_local_task,
+			   g_memdup (&task_id, sizeof (guint64)),
+			   g_memdup (&local_task_id, sizeof (guint64)));
     }
   else
     {
