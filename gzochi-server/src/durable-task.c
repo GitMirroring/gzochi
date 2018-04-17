@@ -188,7 +188,9 @@ schedule_and_submit (gzochid_application_state *state,
 	 taskclient, the application must be running _or_ this transaction must
 	 have been initiated to support durable task resubmission. */	 
       
-      if (state->bootstrap_stage == STARTED || tx_context->is_resubmitting)
+      if (state->bootstrap_stage == STARTING
+	  || state->bootstrap_stage == STARTED
+	  || tx_context->is_resubmitting)
 	{
 	  GzochidTask *task = scheduled_tasks->data;
 
@@ -294,6 +296,7 @@ task_commit (gpointer data)
 
   g_mutex_lock (&state->mutex);
   if (metaclient == NULL
+      && state->bootstrap_stage != STARTING
       && state->bootstrap_stage != STARTED
       && !tx_context->is_resubmitting)
 
