@@ -399,10 +399,18 @@ test_application_started (taskclient_fixture *fixture, gconstpointer user_data)
   gzochid_application_state *state = NULL;
 
   g_object_get (fixture->app_context, "app-state", &state, NULL);
+
+  g_private_set (&name_key, "assigning");
+
   gzochid_taskclient_application_started (fixture->taskclient, "test", &err);
 
   g_assert_no_error (err);
-  g_assert (state->is_running);
+  wait_for_threads (fixture);
+  wait_for_tasks (fixture);
+
+  g_private_set (&name_key, NULL);
+
+  g_assert_cmpint (state->bootstrap_stage, ==, STARTED);
 }
 
 static void

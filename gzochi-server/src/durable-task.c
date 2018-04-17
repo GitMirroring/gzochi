@@ -188,7 +188,7 @@ schedule_and_submit (gzochid_application_state *state,
 	 taskclient, the application must be running _or_ this transaction must
 	 have been initiated to support durable task resubmission. */	 
       
-      if (state->is_running || tx_context->is_resubmitting)
+      if (state->bootstrap_stage == STARTED || tx_context->is_resubmitting)
 	{
 	  GzochidTask *task = scheduled_tasks->data;
 
@@ -293,9 +293,13 @@ task_commit (gpointer data)
   g_object_get (tx_context->app_context, "app-state", &state, NULL);
 
   g_mutex_lock (&state->mutex);
-  if (metaclient == NULL && !state->is_running && !tx_context->is_resubmitting)
+  if (metaclient == NULL
+      && state->bootstrap_stage != STARTED
+      && !tx_context->is_resubmitting)
+
     g_warning ("Application %s not marked as running or resubmitting; aborting "
 	       "task submission.", app_name);
+
   else schedule_and_submit (state, metaclient, tx_context);
   g_mutex_unlock (&state->mutex);
 
@@ -1535,10 +1539,18 @@ static void
 enqueued_task_catch_worker (GzochidApplicationContext *app_context,
 			    gzochid_auth_identity *identity, gpointer data)
 {
+  gzochid_application_state *state = NULL;
+
+  g_object_get (app_context, "app-state", &state, NULL);
+
   /* Log a warning if we failed to schedule the queued durable tasks. */
   
   g_warning ("Bootstrapping enqueued tasks for application %s failed.",
 	     gzochid_application_context_get_name (app_context));
+
+  g_mutex_lock (&state->mutex);
+  state->bootstrap_stage = FAILED;
+  g_mutex_unlock (&state->mutex);
 }
 
 /* A "cleanup" task for the queued task scheduling transaction. */
@@ -1551,11 +1563,19 @@ enqueued_task_cleanup_worker (GzochidApplicationContext *app_context,
 
   g_object_get (app_context, "app-state", &state, NULL);
 
+  g_mutex_lock (&state->mutex);
+  
   /* Clear out all of the queued task oids, whether we were able to schedule
      them or not. */
   
   g_list_free_full (state->queued_task_oids, free);
   state->queued_task_oids = NULL;
+
+  if (state->bootstrap_stage == STARTING)
+    state->bootstrap_stage = STARTED;
+
+  g_cond_broadcast (&state->cond);  
+  g_mutex_unlock (&state->mutex);
 }
 
 /* Construct and return a `GzochidTask' that wraps a `gzochid_application_task'
@@ -1605,7 +1625,7 @@ gzochid_start_task_processing (GzochidApplicationContext *app_context)
   
   g_mutex_lock (&state->mutex);
 
-  if (state->is_running)
+  if (state->bootstrap_stage != NOT_STARTED)
     g_warning ("Task processing for application %s has already started.",
 	       gzochid_application_context_get_name (app_context));
   else
@@ -1618,8 +1638,7 @@ gzochid_start_task_processing (GzochidApplicationContext *app_context)
       gzochid_schedule_submit_task
 	(task_queue, create_enqueued_task_bootstrap_task (app_context));
 
-      state->is_running = TRUE;
-      g_cond_broadcast (&state->cond);
+      state->bootstrap_stage = STARTING;
     }
   
   g_mutex_unlock (&state->mutex);
@@ -1634,7 +1653,7 @@ gzochid_wait_for_start (GzochidApplicationContext *app_context)
 
   g_mutex_lock (&state->mutex);
 
-  while (!state->is_running)
+  while (state->bootstrap_stage != STARTED && state->bootstrap_stage != FAILED)
     g_cond_wait (&state->cond, &state->mutex);
 
   g_mutex_unlock (&state->mutex);

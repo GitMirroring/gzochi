@@ -27,17 +27,35 @@
 #include "task.h"
 #include "tx.h"
 
+/* Enumeration of application states during the bootstrap process. */
+
+enum _gzochid_application_bootstrap_stage
+  {
+    /* The application is still waiting to begin normal task processing. */
+
+    NOT_STARTED,
+
+    /* The bootstrap process has started (i.e., the transactional bootstrap 
+       work has been scheduled) but has not yet completed. */
+    
+    STARTING,
+    
+    STARTED, /* The application is fully bootstrapped and processing tasks. */
+    FAILED /* The transactional bootstrap work did not complete successfully. */
+  };
+
+typedef enum _gzochid_application_bootstrap_stage
+gzochid_application_bootstrap_stage;
+
 /* Encapsulates state related to whether an application is ready to submit tasks
    to the local server's task processing queue. */
 
 struct _gzochid_application_state
 {
-  /* Whether the application has started up and is submitting durable tasks to
-     the local task queue - as opposed to buffering them for later 
-     submission. */
+  /* The bootstrap stage. */
 
-  gboolean is_running; 
-
+  gzochid_application_bootstrap_stage bootstrap_stage; 
+  
   /* List of `guint64' pointers representing durable task oids buffered for 
      queue submission. */
 
