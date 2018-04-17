@@ -802,7 +802,7 @@ gzochi_metad_taskserver_server_disconnected (GzochiMetadTaskServer *taskserver,
 
       /* Remap all existing tasks if possible. */
 
-      if (g_hash_table_size (taskserver->connected_servers) > 1)
+      if (g_hash_table_size (taskserver->connected_servers) > 0)
 
 	/* No point in attempting to assign tasks if there are no other
 	   connected servers. (Even if there are connected servers, they might
