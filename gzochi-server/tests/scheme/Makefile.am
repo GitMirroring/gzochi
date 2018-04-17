@@ -23,7 +23,8 @@ test_programs = gzochi/test-app.scm \
 	gzochi/test-io.scm \
 	gzochi/test-tx.scm \
 	gzochi/private/test-app.scm \
-	gzochi/private/test-data.scm
+	gzochi/private/test-data.scm \
+	gzochi/private/test-task.scm
 
 TEST_EXTENSIONS = .scm
 SCM_LOG_COMPILER = $(GUILE)
