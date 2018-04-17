@@ -26,9 +26,11 @@
 #include "app.h"
 #include "auth_int.h"
 #include "data.h"
+#include "descriptor.h"
 #include "durable-task.h"
 #include "gzochid-auth.h"
 #include "schedule.h"
+#include "scheme-task.h"
 #include "taskclient.h"
 #include "txlog.h"
 #include "util.h"
@@ -269,11 +271,6 @@ schedule_and_submit (gzochid_application_state *state,
 	      g_error_free (err);
 	    }
 	}
-
-      /* If we're not running in distributed mode, we can just start normal
-	 task processing at this point. */
-      
-      else gzochid_start_task_processing (tx_context->app_context);
     }
   
   if (taskclient != NULL)
@@ -1460,6 +1457,36 @@ gzochid_restart_tasks (GzochidApplicationContext *context)
   else gzochid_tx_info (context, "No tasks found to resubmit.");
 }
 
+static void
+initialize (GzochidApplicationContext *app_context)
+{
+  GError *err = NULL;
+  gboolean initialized = gzochid_data_binding_exists 
+    (app_context, "s.initializer", &err);
+
+  assert (err == NULL);
+
+  /* Execute the Scheme `initialized' callback if this is the first time the
+     application has ever been run. */
+    
+  if (!initialized)
+    {
+      GHashTable *properties = NULL;
+      GzochidApplicationDescriptor *descriptor = NULL;
+
+      g_object_get (app_context, "descriptor", &descriptor, NULL);
+      properties = descriptor->properties;
+
+      /* Unref the descriptor here to avoid leaking a reference if the worker
+	 exits non-locally. */
+
+      g_object_unref (descriptor);
+
+      gzochid_scheme_application_initialized_worker
+	(app_context, gzochid_auth_system_identity (), properties);
+    }
+}
+
 /* The main transaction worker for the queued task scheduling transaction. */
 
 static void
@@ -1471,8 +1498,9 @@ enqueued_task_transactional_worker (GzochidApplicationContext *app_context,
   GList *queued_task_oids = NULL;
   gzochid_application_state *state = NULL;
 
+  initialize (app_context);
+  
   g_object_get (app_context, "app-state", &state, NULL);
-
   queued_task_oids = state->queued_task_oids;
   
   while (queued_task_oids != NULL)
@@ -1587,13 +1615,8 @@ gzochid_start_task_processing (GzochidApplicationContext *app_context)
 	 function, which may be called in response to a notification from the
 	 task server (if running in distributed mode). */
       
-      if (state->queued_task_oids != NULL)
-
-	/* It's not worth creating the task resubmission task if there's no work
-	   to be done. */
-	
-	gzochid_schedule_submit_task
-	  (task_queue, create_enqueued_task_bootstrap_task (app_context));
+      gzochid_schedule_submit_task
+	(task_queue, create_enqueued_task_bootstrap_task (app_context));
 
       state->is_running = TRUE;
       g_cond_broadcast (&state->cond);

@@ -300,6 +300,13 @@ gzochid_schedule_remove_task (GzochidTaskQueue *task_queue,
   return g_hash_table_remove (task_queue->tasks, &local_task_id);
 }
 
+void
+gzochid_scheme_application_initialized_worker
+(GzochidApplicationContext *app_context, gzochid_auth_identity *identity,
+ gpointer data)
+{
+}
+
 static void
 taskclient_fixture_setup (taskclient_fixture *fixture, gconstpointer user_data)
 {
@@ -331,6 +338,9 @@ taskclient_fixture_setup (taskclient_fixture *fixture, gconstpointer user_data)
   g_hash_table_insert
     (fixture->game_server->applications, "test", fixture->app_context);
 
+  gzochid_data_set_binding_to_oid
+    (fixture->app_context, "s.initializer", 1, NULL);
+  
   g_source_unref ((GSource *) event_source);
 }
 
@@ -342,6 +352,25 @@ wait_for_threads (taskclient_fixture *fixture)
     (fixture->task_queue->task_threads, (GDestroyNotify) g_thread_join);
   fixture->task_queue->task_threads = NULL;
   g_mutex_unlock (&fixture->task_queue->task_thread_mutex);  
+}
+
+static void
+wait_for_tasks (taskclient_fixture *fixture)
+{
+  while (g_hash_table_size (fixture->task_queue->tasks) > 0)
+    {
+      GHashTableIter iter;
+      gpointer key, value;
+
+      g_hash_table_iter_init (&iter, fixture->task_queue->tasks);
+
+      while (g_hash_table_iter_next (&iter, &key, &value))
+	{
+	  GzochidTask *task = value;
+	  task->worker (task->data, NULL);      
+	  g_hash_table_iter_remove (&iter);
+	}
+    }
 }
 
 static void
@@ -469,8 +498,14 @@ test_complete_task (taskclient_fixture *fixture, gconstpointer user_data)
   GByteArray *expected_arr = g_byte_array_sized_new (16);
   guint64 task_id = stub_task_handle (fixture);
 
-  gzochid_start_task_processing (fixture->app_context);
+  g_private_set (&name_key, "assigning");
 
+  gzochid_start_task_processing (fixture->app_context);
+  wait_for_threads (fixture);
+  wait_for_tasks (fixture);
+  
+  g_private_set (&name_key, NULL);
+  
   g_byte_array_append (expected_arr, "\x00\x0d\x86test\x00", 8);
   gzochi_common_io_write_long (task_id, expected_arr->data, 8);
   g_byte_array_set_size (expected_arr, 16);
@@ -521,18 +556,7 @@ test_resubmit_tasks (taskclient_fixture *fixture, gconstpointer user_data)
   wait_for_threads (fixture);
 
   g_private_set (&name_key, NULL);
-
-  tasks = g_hash_table_get_values (fixture->task_queue->tasks);
-  task_ptr = tasks;
-
-  while (task_ptr != NULL)
-    {
-      GzochidTask *task = task_ptr->data;
-      task->worker (task->data, NULL);      
-      task_ptr = task_ptr->next;
-    }
-    
-  g_list_free (tasks);
+  wait_for_tasks (fixture);
   
   g_assert_no_error (err);
 
@@ -573,10 +597,12 @@ test_submit_assigned_task (taskclient_fixture *fixture, gconstpointer user_data)
   GError *err = NULL;
   guint64 task_id = stub_task_handle (fixture);
 
-  gzochid_start_task_processing (fixture->app_context);
-
   g_private_set (&name_key, "assigning");
-  
+
+  gzochid_start_task_processing (fixture->app_context);
+  wait_for_threads (fixture);
+  wait_for_tasks (fixture);
+
   gzochid_taskclient_task_assigned (fixture->taskclient, "test", task_id, NULL);
   wait_for_threads (fixture);
 
@@ -621,9 +647,11 @@ test_task_assigned (taskclient_fixture *fixture, gconstpointer user_data)
   GError *err = NULL;
   guint64 task_id = stub_task_handle (fixture);
 
-  gzochid_start_task_processing (fixture->app_context);
-
   g_private_set (&name_key, "assigning");
+
+  gzochid_start_task_processing (fixture->app_context);
+  wait_for_threads (fixture);
+  wait_for_tasks (fixture);  
   
   gzochid_taskclient_task_assigned (fixture->taskclient, "test", task_id, &err);
   wait_for_threads (fixture);
@@ -640,9 +668,11 @@ test_task_unassigned (taskclient_fixture *fixture, gconstpointer user_data)
   GError *err = NULL;
   guint64 task_id = stub_task_handle (fixture);
 
-  gzochid_start_task_processing (fixture->app_context);
-
   g_private_set (&name_key, "assigning");
+
+  gzochid_start_task_processing (fixture->app_context);
+  wait_for_threads (fixture);
+  wait_for_tasks (fixture);  
   
   gzochid_taskclient_task_assigned (fixture->taskclient, "test", task_id, NULL);
   wait_for_threads (fixture);

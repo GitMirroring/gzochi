@@ -303,52 +303,21 @@ initialize_async_transactional (gpointer data)
 {
   GError *err = NULL;
   GzochidApplicationContext *context = data;
-  gboolean initialized = gzochid_data_binding_exists 
-    (context, "s.initializer", &err);
 
-  gzochid_auth_identity *system_identity = gzochid_auth_system_identity ();
-
-  assert (err == NULL);
-
-  if (!initialized)
+  gzochid_sweep_client_sessions (context, &err);
+  
+  if (err != NULL)
     {
-      /* Execute the Scheme `initialized' callback if this is the first time the
-	 application has ever been run. */
+      g_warning
+	("Failed to sweep sessions for application '%s'; stopping: %s.",
+	 context->descriptor->name, err->message);
       
-      gzochid_application_task *application_task =
-	gzochid_application_task_new
-	(context, system_identity,
-	 gzochid_scheme_application_initialized_worker, NULL,
-	 context->descriptor->properties);
-
-      GzochidTask *task = gzochid_task_immediate_new
-	(gzochid_application_task_thread_worker,
-	 (GDestroyNotify) gzochid_application_task_unref, application_task);
-      
-      gzochid_schedule_execute_task (task);
-
-      g_object_unref (task);
+      g_error_free (err);
     }
-  else
-    {
-      /* Or attempt to sweep old client sessions if the application has run
-	 before... */
-      
-      gzochid_sweep_client_sessions (context, &err);
-	  
-      if (err != NULL)
-	{
-	  g_warning
-	    ("Failed to sweep sessions for application '%s'; stopping: %s.",
-	     context->descriptor->name, err->message);
-	  
-	  g_error_free (err);
-	}
 
-      /* ...and then resubmit durable tasks and restart task processing. */
+  /* ...and then resubmit durable tasks and restart task processing. */
       
-      else gzochid_restart_tasks (context);
-    }
+  else gzochid_restart_tasks (context);
 }
 
 static gboolean

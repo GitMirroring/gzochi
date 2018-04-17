@@ -115,8 +115,16 @@ gzochid_data_mark (GzochidApplicationContext *context,
 {
 }
 
-char *gzochid_data_next_binding_oid 
-(GzochidApplicationContext *context, char *name, guint64 *oid_ptr, GError **err)
+gboolean
+gzochid_data_binding_exists (GzochidApplicationContext *context, char *name,
+			     GError **err)
+{
+  return g_hash_table_contains (bindings, name);
+}
+
+char *
+gzochid_data_next_binding_oid (GzochidApplicationContext *context, char *name,
+			       guint64 *oid_ptr, GError **err)
 {
   char *closest_name = NULL;
   GList *keys = g_hash_table_get_keys (bindings);
