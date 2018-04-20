@@ -1,6 +1,6 @@
 ;; data.scm --- Data structures for gzochi AberMUD example game
 
-;; Copyright (C) 2014 Julian Graham
+;; Copyright (C) 2018 Julian Graham
 ;;
 ;; This software is provided 'as-is', without any express or implied
 ;; warranty. In no event will the authors be held liable for any damages
@@ -212,8 +212,7 @@
 
       (gzochi:managed-hashtable-set!
        words text word-list
-       #:key-serializer (g:@ (gzochi io) gzochi:write-string) 
-       #:key-deserializer (g:@ (gzochi io) gzochi:read-string))))
+       #:key-serialization (g:<-> gzochi:write-string gzochi:read-string))))
 
   (define (find-words words text)
     (gzochi:managed-hashtable-ref words text #f))
@@ -378,9 +377,8 @@
       (if (gzochi:managed-hashtable-contains? items term)
 	  (raise (make-assertion-violation))
 	  (gzochi:managed-hashtable-set! 
-	   items term item 
-	   #:key-serializer (g:@ abermud:write-term)
-	   #:key-deserializer (g:@ abermud:read-term)))))
+	   items term item
+	   #:key-serialization (g:<-> abermud:write-term abermud:read-term)))))
 
   ;; Returns the item identified by the specified words. If `word2' is given,
   ;; it must be a noun and `word1' must be an adjective; otherwise, `word1' 

@@ -982,39 +982,26 @@
 
    (protocol 
     (lambda (p)
-      (lambda (hash 
-	       key key-serializer key-deserializer 
-	       value value-serializer value-deserializer)
+      (lambda (hash key key-serialization value value-serialization)
 	(or (gzochi:managed-record? key)
-	    (and (gzochi:callback? key-serializer)
-		 (gzochi:callback? key-deserializer))
+	    (gzochi:serialization-reference? key-serialization)
 	    (assertion-violation
 	     'make-managed-hashtable-entry
 	     "Serialization must be specified for unmanaged keys."))
 	(or (gzochi:managed-record? value)
-	    (and (gzochi:callback? value-serializer)
-		 (gzochi:callback? value-deserializer))
+	    (gzochi:serialization-reference? value-serialization)
 	    (assertion-violation
 	     'make-managed-hashtable-entry
 	     "Serialization must be specified for unmanaged values."))
 
 	(let* ((wrapped-key (not (gzochi:managed-record? key)))
 	       (key (if wrapped-key
-			(gzochi:make-managed-serializable 
-			 key (gzochi:make-serialization-reference
-			      (gzochi:callback-procedure key-serializer)
-			      (gzochi:callback-module key-serializer)
-			      (gzochi:callback-procedure key-deserializer)
-			      (gzochi:callback-module key-deserializer)))
+			(gzochi:make-managed-serializable key key-serialization)
 			key))
 	       (wrapped-value (not (gzochi:managed-record? value)))
 	       (value (if wrapped-value
 			  (gzochi:make-managed-serializable 
-			   value (gzochi:make-serialization-reference
-				  (gzochi:callback-procedure value-serializer)
-				  (gzochi:callback-module value-serializer)
-				  (gzochi:callback-procedure value-deserializer)
-				  (gzochi:callback-module value-deserializer)))
+			   value value-serialization)
 			  value)))
 
 	  (p hash key wrapped-key value wrapped-value #f)))))
@@ -1032,8 +1019,7 @@
 	  (gzochi:managed-serializable-value value)
 	  value)))
 
-  (define (managed-hashtable-entry-value-set! 
-	   entry value value-serializer value-deserializer)
+  (define (managed-hashtable-entry-value-set! entry value value-serialization)
     (if (managed-hashtable-entry-wrapped-value? entry)
 	(gzochi:remove-object! (managed-hashtable-entry-value-internal entry)))
     (if (gzochi:managed-record? value)
@@ -1041,18 +1027,12 @@
 	  (managed-hashtable-entry-value-internal-set! entry value)
 	  (managed-hashtable-entry-wrapped-value-set! entry #f))
 	(begin
-	  (or (and (gzochi:callback? value-serializer)
-		   (gzochi:callback? value-deserializer))
+	  (or (gzochi:serialization-reference? value-serialization)
 	      (assertion-violation
 	       'managed-hashtable-entry-value-set!
 	       "Serialization must be specified for unmanaged values."))
 	  (managed-hashtable-entry-value-internal-set!
-	   entry (gzochi:make-managed-serializable 
-		  value (gzochi:make-serialization-reference
-			 (gzochi:callback-procedure value-serializer)
-			 (gzochi:callback-module value-serializer)
-			 (gzochi:callback-procedure value-deserializer)
-			 (gzochi:callback-module value-deserializer))))
+	   entry (gzochi:make-managed-serializable value value-serialization))
 	  (managed-hashtable-entry-wrapped-value-set! entry #t))))
 
   (gzochi:define-managed-record-type managed-hashtable-node
@@ -1303,8 +1283,8 @@
 	  node)))
 
   (define* (gzochi:managed-hashtable-set! ht key value #:key
-					  key-serializer key-deserializer
-					  value-serializer value-deserializer)
+					  key-serialization
+					  value-serialization)
 					  
     (let* ((hash-function (gzochi:managed-hashtable-hash-function ht))
 	   (hash-function (gzochi:resolve-procedure
@@ -1333,14 +1313,12 @@
 		     (if (equiv-function 
 			  (managed-hashtable-entry-key entry) key)
 			 (managed-hashtable-entry-value-set! 
-			  entry value value-serializer value-deserializer)
+			  entry value value-serialization)
 			 (loop (managed-hashtable-entry-next entry) 
 			       entry)))))
 	    (managed-hashtable-node-add-entry-and-split!
-	     leaf (make-managed-hashtable-entry
-		   hash
-		   key key-serializer key-deserializer 
-		   value value-serializer value-deserializer)
+	     leaf (make-managed-hashtable-entry hash key key-serialization
+						value value-serialization)
 	     prev)))))
 
   (define (managed-hashtable-leaf-index node hash)
@@ -1378,20 +1356,17 @@
     (if (managed-hashtable-get-entry ht key) #t #f))
 
   (define* (gzochi:managed-hashtable-update! 
-	    ht key proc default #:key 
-	    key-serializer key-deserializer
-	    value-serializer value-deserializer)
+	    ht key proc default #:key key-serialization value-serialization)
 
     (let ((entry (managed-hashtable-get-entry ht key)))
       (if entry
 	  (managed-hashtable-entry-value-set! 
-	   entry (proc (managed-hashtable-entry-value entry)) value-serializer 
-	   value-deserializer)
+	   entry (proc (managed-hashtable-entry-value entry))
+	   value-serialization)
 	  (gzochi:managed-hashtable-set! 
 	   ht key (proc default) 
-	   #:key-serializer key-serializer #:key-deserializer key-deserializer
-	   #:value-serializer value-serializer
-	   #:value-deserializer value-deserializer))))
+	   #:key-serialization key-serialization
+	   #:value-serialization value-serialization))))
 
   (define (gzochi:managed-hashtable-clear! ht)
     (define (clear-internal node)
