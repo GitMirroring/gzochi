@@ -27,11 +27,17 @@
 	  abermud:find-noun
 	  abermud:find-adjective
 	  abermud:word-equal?
+	  abermud:write-word
+	  abermud:read-word
 
 	  abermud:make-term
 	  abermud:term?
 	  abermud:term-adjective
 	  abermud:term-noun
+	  abermud:term-hash
+	  abermud:term-equal?
+	  abermud:write-term
+	  abermud:read-term
 
           abermud:make-item
 	  abermud:item-adjective
@@ -173,7 +179,7 @@
 
   (define (wrap-word word)
     (gzochi:make-managed-serializable
-     word (g:@ abermud:write-word) (g:@ abermud:read-word)))
+     word (g:<-> abermud:write-word abermud:read-word)))
 
   ;; Returns the table of known words (keyed by word text) as a 
   ;; `gzochi:managed-hashtable' record, lazily initializing it if it is not
