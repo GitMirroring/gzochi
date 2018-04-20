@@ -23,6 +23,8 @@
 (import (gzochi private data))
 (import (gzochi srfi-64-support))
 (import (rnrs io ports))
+(import (srfi :1))
+(import (srfi :8))
 (import (srfi :64))
 
 (initialize-mock-data)
@@ -167,3 +169,127 @@
     (test-equal '(1 2 3) (gzochi:managed-sequence->list seq))))
 
 (test-end "gzochi:managed-sequence")
+
+(test-begin "gzochi:managed-hashtable")
+
+(define test-hash-cb (g:@ string-hash))
+(define test-equiv-cb (g:@ string=?))
+(define test-serialization (g:<-> gzochi:write-string gzochi:read-string))
+
+(test-group "size"
+  (let ((ht (gzochi:make-managed-hashtable test-hash-cb test-equiv-cb)))
+    (test-eqv 0 (gzochi:managed-hashtable-size ht))
+    (gzochi:managed-hashtable-set! ht "foo" "bar"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (test-eqv 1 (gzochi:managed-hashtable-size ht))))
+
+(test-group "ref"
+  (let ((ht (gzochi:make-managed-hashtable test-hash-cb test-equiv-cb)))
+    (gzochi:managed-hashtable-set! ht "foo" "bar"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (test-equal "bar" (gzochi:managed-hashtable-ref ht "foo" #f))
+    (test-eqv #f (gzochi:managed-hashtable-ref ht "bar" #f))
+    (test-equal "baz" (gzochi:managed-hashtable-ref ht "bar" "baz"))))
+
+(test-group "set!"
+  (let ((ht (gzochi:make-managed-hashtable test-hash-cb test-equiv-cb)))
+    (gzochi:managed-hashtable-set! ht "foo" "bar"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (gzochi:managed-hashtable-set! ht "foo" "baz"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (test-equal "baz" (gzochi:managed-hashtable-ref ht "foo" #f))))
+
+(test-group "delete!"
+  (let ((ht (gzochi:make-managed-hashtable test-hash-cb test-equiv-cb)))
+    (gzochi:managed-hashtable-set! ht "foo" "bar"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (gzochi:managed-hashtable-delete! ht "foo")
+    (test-eqv #f (gzochi:managed-hashtable-contains? ht "foo"))))
+
+(test-group "contains?"
+  (let ((ht (gzochi:make-managed-hashtable test-hash-cb test-equiv-cb)))
+    (test-eqv #f (gzochi:managed-hashtable-contains? ht "foo"))
+    (gzochi:managed-hashtable-set! ht "foo" "bar"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (test-eqv #t (gzochi:managed-hashtable-contains? ht "foo"))))
+
+(test-group "update!"
+  (let ((ht (gzochi:make-managed-hashtable test-hash-cb test-equiv-cb)))
+    (test-eqv #f (gzochi:managed-hashtable-contains? ht "foo"))
+    (gzochi:managed-hashtable-set! ht "foo" "bar"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (gzochi:managed-hashtable-update!
+     ht "foo" (lambda (val) (string-append val "-2")) #f
+     #:key-serialization test-serialization
+     #:value-serialization test-serialization)
+    (test-equal "bar-2" (gzochi:managed-hashtable-ref ht "foo" #f))
+    (gzochi:managed-hashtable-update!
+     ht "baz" (lambda (val) (string-append val)) "quux"
+     #:key-serialization test-serialization
+     #:value-serialization test-serialization)
+    (test-equal "quux" (gzochi:managed-hashtable-ref ht "baz" #f))))
+
+(test-group "clear!"
+  (let ((ht (gzochi:make-managed-hashtable test-hash-cb test-equiv-cb)))
+    (test-eqv #f (gzochi:managed-hashtable-contains? ht "foo"))
+    (gzochi:managed-hashtable-set! ht "foo" "bar"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (gzochi:managed-hashtable-set! ht "baz" "quux"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (gzochi:managed-hashtable-clear! ht)
+    (test-eqv 0 (gzochi:managed-hashtable-size ht))
+    (gzochi:managed-hashtable-clear! ht)
+    (test-eqv 0 (gzochi:managed-hashtable-size ht))))
+
+(test-group "keys"
+  (let ((ht (gzochi:make-managed-hashtable test-hash-cb test-equiv-cb)))
+    (gzochi:managed-hashtable-set! ht "foo" "bar"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (gzochi:managed-hashtable-set! ht "baz" "quux"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (let* ((keys (gzochi:managed-hashtable-keys ht))
+	   (keylist (gzochi:managed-vector->list keys)))
+      (test-eqv 2 (gzochi:managed-vector-length keys))
+      (test-assert (member "foo" keylist))
+      (test-assert (member "baz" keylist))))) 
+
+(test-group "entries"
+  (let ((ht (gzochi:make-managed-hashtable test-hash-cb test-equiv-cb)))
+    (gzochi:managed-hashtable-set! ht "foo" "bar"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (gzochi:managed-hashtable-set! ht "baz" "quux"
+				   #:key-serialization test-serialization
+				   #:value-serialization test-serialization)
+    (receive (keys values) (gzochi:managed-hashtable-entries ht)
+      (let ((keylist (gzochi:managed-vector->list keys))
+	    (valuelist (gzochi:managed-vector->list values)))
+	(test-eqv 2 (gzochi:managed-vector-length keys))
+	(test-eqv 2 (gzochi:managed-vector-length values))
+	(let ((foo-idx (list-index (lambda (x) (equal? x "foo")) keylist))
+	      (baz-idx (list-index (lambda (x) (equal? x "baz")) keylist)))
+	  (test-assert foo-idx)
+	  (test-assert baz-idx)
+	  (test-equal "bar" (list-ref valuelist foo-idx))
+	  (test-equal "quux" (list-ref valuelist baz-idx)))))))	      
+	
+(test-group "hash-function"
+  (let ((ht (gzochi:make-managed-hashtable test-hash-cb test-equiv-cb)))
+    (test-eq test-hash-cb (gzochi:managed-hashtable-hash-function ht))))
+
+(test-group "equivalence-function"
+  (let ((ht (gzochi:make-managed-hashtable test-hash-cb test-equiv-cb)))
+    (test-eq test-equiv-cb (gzochi:managed-hashtable-equivalence-function ht))))
+
+(test-end "gzochi:managed-hashtable")
