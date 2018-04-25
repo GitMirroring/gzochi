@@ -2303,6 +2303,15 @@ a serialization for a list of arbitrary length in which every
 serialization @var{ser}.
 @end deffn
 
+@deffn {Scheme Procedure} gzochi:make-uniform-vector-serialization ser [fill]
+Returns a new @code{gzochi:serialization} record that can be used as
+a serialization for a sparse vector of arbitrary length in which
+every non-empty element has its serialization performed by the
+serialization @var{ser}. The optional @var{fill} value (which
+defaults to @code{#f}) is used to detect empty indices in the source
+vector and to fill in empty indices in the deserialized vector.
+@end deffn
+
 @node gzochi log
 @section gzochi log
 

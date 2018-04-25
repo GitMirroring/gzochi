@@ -1,5 +1,5 @@
 ;; gzochi/io.scm: Public exports for common I/O and serialization procedures
-;; Copyright (C) 2017 Julian Graham
+;; Copyright (C) 2018 Julian Graham
 ;;
 ;; gzochi is free software: you can redistribute it and/or modify it
 ;; under the terms of the GNU General Public License as published by
@@ -36,6 +36,7 @@
 	  gzochi:bytevector-serialization
 
 	  gzochi:make-uniform-list-serialization
+	  gzochi:make-uniform-vector-serialization
 
 	  gzochi:serialization
 	  gzochi:serialization?
@@ -187,4 +188,62 @@
 	   (if (< i lst-length)
 	       (loop (+ i 1) (cons (deserializer port) lst))
 	       (reverse lst)))))))
+
+  ;; A companion to `gzochi:make-uniform-list-serialization' for vectors. The
+  ;; serialization format is a bit more complex to account for sparseness. The
+  ;; format:
+  ;;
+  ;; - vector length (integer)
+  ;; - number of non-empty elements (integer)
+  ;; - for each non-empty element:
+  ;;   - index of element (integer)
+  ;;   - serialized element data
+  ;;
+  ;; The optional "fill" value (default `#f') is used to detect empty indices in
+  ;; the vector during serialization. Empty indices in the deserialized vector
+  ;; will be filled with this value.
+  
+  (define (gzochi:make-uniform-vector-serialization serialization . rest)
+    (define serializer (gzochi:serialization-serializer serialization))
+    (define deserializer (gzochi:serialization-deserializer serialization))
+
+    (let ((fill (if (null? rest) #f (car rest))))
+      (gzochi:make-serialization
+
+       ;; Serializer wrapping.
+       
+       (lambda (port vec)
+	 (let* ((vec-length (vector-length vec))
+		(entry-count (let loop ((i 0) (entry-count 0))
+			       (if (< i vec-length)
+				   (loop (+ i 1)
+					 (if (eqv? (vector-ref vec i) fill)
+					     entry-count
+					     (+ entry-count 1)))
+				   entry-count))))
+	   
+	   (gzochi:write-integer port vec-length)
+	   (gzochi:write-integer port entry-count)
+	   
+	   (let loop ((i 0) (entries-written 0))
+	     (if (and (< i vec-length) (< entries-written entry-count))
+		 (let ((v (vector-ref vec i)))
+		   (if (not (eqv? v fill))
+		       (begin (gzochi:write-integer port i)
+			      (serializer port v)
+			      (loop (+ i 1) (+ entries-written 1)))
+		       (loop (+ i 1) entries-written)))))))
+
+       ;; Deserializer wrapping.
+       
+       (lambda (port)
+	 (let* ((vec-length (gzochi:read-integer port))
+		(entry-count (gzochi:read-integer port))
+		(vec (make-vector vec-length fill)))
+	   (let loop ((i 0))
+	     (if (< i entry-count)
+		 (begin (vector-set!
+			 vec (gzochi:read-integer port) (deserializer port))
+			(loop (+ i 1)))
+		 vec)))))))
 )
