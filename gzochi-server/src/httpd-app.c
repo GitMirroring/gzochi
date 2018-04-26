@@ -582,7 +582,7 @@ render_oid (const GMatchInfo *match_info, gzochid_http_response_sink *sink,
   GzochidApplicationContext *app_context = request_context;
   gzochid_application_store *store = NULL;
   gzochid_storage_transaction *tx = NULL;
-  guint64 oid = gzochid_util_encode_oid (g_ascii_strtoull (oid_str, NULL, 16)); 
+  guint64 oid = gzochid_util_encode_oid (g_ascii_strtoull (oid_str, NULL, 10)); 
   char *data = NULL;
 
   g_object_get (app_context, "app-store", &store, NULL);
