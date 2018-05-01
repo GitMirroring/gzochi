@@ -509,7 +509,7 @@ app_info (const GMatchInfo *match_info, gzochid_http_response_sink *sink,
     (sink, 200, response_str->str, response_str->len);
 
   g_string_free (response_str, TRUE);
-  g_object_unref (app_stats);
+  g_boxed_free (GZOCHID_TYPE_APPLICATION_STATS, app_stats);
 }
 
 static void
