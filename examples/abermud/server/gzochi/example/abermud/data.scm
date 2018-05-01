@@ -29,6 +29,8 @@
 	  abermud:word-equal?
 	  abermud:write-word
 	  abermud:read-word
+	  abermud:write-words
+	  abermud:read-words
 
 	  abermud:make-term
 	  abermud:term?
@@ -162,6 +164,23 @@
   (define abermud:word-serialization 
     (gzochi:make-serialization abermud:write-word abermud:read-word))
 
+  ;; Serializer function for writing an immutable list of `abermud:word' records
+  ;; to the specified port.
+  
+  (define (abermud:write-words port words)
+    (gzochi:write-integer port (length words))
+    (for-each (lambda (word) (abermud:write-word port word)) words))
+
+  ;; Deserializer function for reading an immutable list of `abermud:word'
+  ;; records from the specified port.
+  
+  (define (abermud:read-words port)
+    (let ((count (gzochi:read-integer port)))
+      (let loop ((i 0) (words '()))
+	(if (< i count)
+	    (loop (+ i 1) (cons (abermud:read-word port) words))
+	    (reverse words)))))
+  
   ;; Custom hash and equality functions for the `abermud:word' type.
 
   (define (abermud:word-hash word) 
@@ -172,15 +191,7 @@
 	 (abermud:word? w2)
 	 (equal? (abermud:word-text w1) (abermud:word-text w2))
 	 (eq? (abermud:word-word-type w1) (abermud:word-word-type w2))))
-
-  ;; Convenience function to wrap a word with a `gzochi:managed-serializable'
-  ;; wrapper so that it can be treated as a managed record, attaching the
-  ;; required serialization helpers.
-
-  (define (wrap-word word)
-    (gzochi:make-managed-serializable
-     word (g:<-> abermud:write-word abermud:read-word)))
-
+  
   ;; Returns the table of known words (keyed by word text) as a 
   ;; `gzochi:managed-hashtable' record, lazily initializing it if it is not
   ;; already bound.
@@ -207,12 +218,13 @@
 	   (word-list
 	    (if (gzochi:managed-hashtable-contains? words text)
 		(let ((lst (gzochi:managed-hashtable-ref words text #f)))
-		  (gzochi:cons (wrap-word word) lst))
-		(gzochi:managed-list (wrap-word word)))))
+		  (cons word lst))
+		(list word))))
 
       (gzochi:managed-hashtable-set!
        words text word-list
-       #:key-serialization (g:<-> gzochi:write-string gzochi:read-string))))
+       #:key-serialization (g:<-> gzochi:write-string gzochi:read-string)
+       #:value-serialization (g:<-> abermud:write-words abermud:read-words))))
 
   (define (find-words words text)
     (gzochi:managed-hashtable-ref words text #f))
@@ -222,22 +234,14 @@
   ;; specified text.
 
   (define (abermud:find-words text)
-    (let ((word-list (find-words (get-words) text)))
-      (and word-list 
-	   (map gzochi:managed-serializable-value 
-		(gzochi:managed-list->list word-list)))))
+    (gzochi:managed-hashtable-ref (get-words) text #f))
 
   ;; Returns the a word structure that matches the specified text and word 
   ;; type, or `#f' if one has not been registered.
 
   (define (abermud:find-word text type)
-    (let ((word-list (find-words (get-words) text)))
-      (let loop ((word-list word-list))
-	(and word-list
-	     (let ((word 
-		    (gzochi:managed-serializable-value (gzochi:car word-list))))
-	       (if (eq? (abermud:word-word-type word) type)
-		   word (loop (gzochi:cdr word-list))))))))
+    (find (lambda (word) (eq? (abermud:word-word-type word) type))
+	  (abermud:find-words text)))
 
   ;; Convenience function to find in the word table the adjective with the 
   ;; specified text.
