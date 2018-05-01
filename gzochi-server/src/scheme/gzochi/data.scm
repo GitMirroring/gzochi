@@ -1007,30 +1007,32 @@
 
 	(let* ((wrapped-key (not (gzochi:managed-record? key)))
 	       (key (if wrapped-key
-			(gzochi:make-managed-serializable key key-serialization)
-			key))
+			(cons key-serialization key)
+			(gzochi:create-reference key)))
 	       (wrapped-value (not (gzochi:managed-record? value)))
 	       (value (if wrapped-value
-			  (gzochi:make-managed-serializable 
-			   value value-serialization)
-			  value)))
+			  (cons value-serialization value)
+			  (gzochi:create-reference value))))
 	  
-	  (p hash
-	     (gzochi:create-reference key) wrapped-key
-	     (gzochi:create-reference value) wrapped-value
-	     #f))))))
+	  (p hash key wrapped-key value wrapped-value #f))))))
 
   ;; Serializer for `managed-hashtable-entry'. Tail-recursively invokes itself
   ;; to serialize subsequent entries in the hash chain.
   
   (define (serialize-managed-hashtable-entry port entry)
     (gzochi:write-integer port (managed-hashtable-entry-hash entry))
-    (gzochi:write-integer port (gzochi:managed-reference-oid
-				(managed-hashtable-entry-key-internal entry)))
-    (gzochi:write-boolean port (managed-hashtable-entry-wrapped-key? entry))
-    (gzochi:write-integer port (gzochi:managed-reference-oid
-				(managed-hashtable-entry-value-internal entry)))
-    (gzochi:write-boolean port (managed-hashtable-entry-wrapped-value? entry))
+    (let ((wrapped-key? (managed-hashtable-entry-wrapped-key? entry))
+	  (key (managed-hashtable-entry-key-internal entry)))
+      (gzochi:write-boolean port wrapped-key?)
+      (if wrapped-key?
+	  (serialize-serialization-with-value port key)
+	  (gzochi:write-integer port (gzochi:managed-reference-oid key))))
+    (let ((wrapped-value? (managed-hashtable-entry-wrapped-value? entry))
+	  (value (managed-hashtable-entry-value-internal entry)))
+      (gzochi:write-boolean port wrapped-value?)
+      (if wrapped-value?
+	  (serialize-serialization-with-value port value)
+	  (gzochi:write-integer port (gzochi:managed-reference-oid value))))
 
     (let ((next (managed-hashtable-entry-next entry)))
 
@@ -1066,14 +1068,22 @@
 	      (managed-hashtable-entry-next-set! tail-head head)
 	      (loop tail-head (cdr tail))))))
     
-    (define (read-chained chain)    
-      (let ((partial (raw-constructor
-		      (gzochi:read-integer port)
-		      (gzochi:make-managed-reference (gzochi:read-integer port))
-		      (gzochi:read-boolean port)
-		      (gzochi:make-managed-reference (gzochi:read-integer port))
-		      (gzochi:read-boolean port)
-		      #f)))
+    (define (read-chained chain)
+      (let* ((hash (gzochi:read-integer port))
+	     (wrapped-key? (gzochi:read-boolean port))
+	     (key (if wrapped-key?
+		      (deserialize-serialization-with-value port)
+		      (gzochi:make-managed-reference
+		       (gzochi:read-integer port))))
+	     (wrapped-value? (gzochi:read-boolean port))
+	     (value (if wrapped-value?
+			(deserialize-serialization-with-value port)
+			(gzochi:make-managed-reference
+			 (gzochi:read-integer port))))
+	     
+	     (partial (raw-constructor
+		       hash wrapped-key? key wrapped-value? value #f)))
+	
 	(if (gzochi:read-boolean port)
 	    (read-chained (cons partial chain))
 	    (connect chain))))
@@ -1086,26 +1096,21 @@
   ;; unwrapping managed serializable records as necessary.
   
   (define (managed-hashtable-entry-key entry)
-    (let ((key (gzochi:dereference
-		(managed-hashtable-entry-key-internal entry))))
+    (let ((key (managed-hashtable-entry-key-internal entry)))
       (if (managed-hashtable-entry-wrapped-key? entry)
-	  (gzochi:managed-serializable-value key)
-	  key)))
+	  (cdr key)
+	  (gzochi:dereference key))))
   
   ;; Convenience function to read the value from a `managed-hashtable-entry',
   ;; unwrapping managed serializable records as necessary.
 
   (define (managed-hashtable-entry-value entry)
-    (let ((value (gzochi:dereference
-		  (managed-hashtable-entry-value-internal entry))))
+    (let ((value (managed-hashtable-entry-value-internal entry)))
       (if (managed-hashtable-entry-wrapped-value? entry)
-	  (gzochi:managed-serializable-value value)
-	  value)))
+	  (cdr value)
+	  (gzochi:dereference value))))
 
   (define (managed-hashtable-entry-value-set! entry value value-serialization)
-    (if (managed-hashtable-entry-wrapped-value? entry)
-	(gzochi:remove-object!
-	 (gzochi:dereference (managed-hashtable-entry-value-internal entry))))
     (if (gzochi:managed-record? value)
 	(begin
 	  (managed-hashtable-entry-value-internal-set!
@@ -1117,8 +1122,7 @@
 	       'managed-hashtable-entry-value-set!
 	       "Serialization must be specified for unmanaged values."))
 	  (managed-hashtable-entry-value-internal-set!
-	   entry (gzochi:create-reference
-		  (gzochi:make-managed-serializable value value-serialization)))
+	   entry (cons value-serialization value))
 	  (managed-hashtable-entry-wrapped-value-set! entry #t))))
 
   (gzochi:define-managed-record-type managed-hashtable-node
@@ -1453,33 +1457,10 @@
 	   #:key-serialization key-serialization
 	   #:value-serialization value-serialization))))
 
-  ;; Convenience function for conditionally removing managed serializable
-  ;; wrappers for the key and value on the specified `managed-hashtable-entry'
-  ;; when the entry is being removed.
-  
-  (define (remove-serialization-wrappers! entry)
-    (if (managed-hashtable-entry-wrapped-key? entry)
-	(gzochi:remove-object!
-	 (gzochi:dereference (managed-hashtable-entry-key-internal entry))))
-    (if (managed-hashtable-entry-wrapped-value? entry)
-	(gzochi:remove-object!
-	 (gzochi:dereference (managed-hashtable-entry-value-internal entry)))))
-  
   (define (gzochi:managed-hashtable-clear! ht)
     (define (clear-internal node)
       (let ((entries (managed-hashtable-node-entries node)))
-	(if (> (vector-length entries) 0)
-	    (let ((len (vector-length entries)))
-	      (let loop ((i 0))
-		(if (< i len)
-		    (begin 
-		      (let loop0 ((entry (vector-ref entries i)))
-			(if entry
-			    (begin
-			      (remove-serialization-wrappers! entry)
-			      (loop0 (managed-hashtable-entry-next entry)))))
-		      (loop (+ i 1))))))
-
+	(if (eqv? (vector-length entries) 0)
 	    (let* ((directory (managed-hashtable-node-directory node))
 		   (len (gzochi:managed-vector-length directory)))
 	      (let loop ((i 0))
@@ -1533,8 +1514,7 @@
 		      (let ((next (managed-hashtable-entry-next entry)))
 			(if prev
 			    (managed-hashtable-entry-next-set! prev next)
-			    (vector-set! entries index next))
-			(remove-serialization-wrappers! entry)))
+			    (vector-set! entries index next))))
 		     (else (loop (managed-hashtable-entry-next entry) 
 				 entry))))))))
 
@@ -1586,21 +1566,15 @@
 	(or (eqv? i num-entries)
 	    (let ((entry (car entries)))
 	      (if (managed-hashtable-entry-wrapped-key? entry)
-		  (let ((ms (gzochi:dereference
-			     (managed-hashtable-entry-key-internal entry))))
+		  (let ((pair (managed-hashtable-entry-key-internal entry)))
 		    (gzochi:managed-vector-set!
-		     key-vector i (gzochi:managed-serializable-value ms)
-		     #:serialization (gzochi:managed-serializable-serialization
-				      ms)))
+		     key-vector i (cdr pair) #:serialization (car pair)))
 		  (gzochi:managed-vector-set! 
 		   key-vector i (managed-hashtable-entry-key entry)))
 	      (if (managed-hashtable-entry-wrapped-value? entry)
-		  (let ((ms (gzochi:dereference
-			     (managed-hashtable-entry-value-internal entry))))
+		  (let ((pair (managed-hashtable-entry-value-internal entry)))
 		    (gzochi:managed-vector-set!
-		     value-vector i (gzochi:managed-serializable-value ms)
-		     #:serialization (gzochi:managed-serializable-serialization
-				      ms)))
+		     value-vector i (cdr pair) #:serialization (car pair)))
 		  (gzochi:managed-vector-set! 
 		   value-vector i (managed-hashtable-entry-value entry)))
 	      (loop (+ i 1) (cdr entries)))))
@@ -1619,13 +1593,9 @@
 	(if (< i num-entries)
 	    (let ((entry (car entries)))
 	      (if (managed-hashtable-entry-wrapped-key? entry)
-		  (let ((ms (gzochi:dereference
-			     (managed-hashtable-entry-key-internal entry))))
+		  (let ((pair (managed-hashtable-entry-key-internal entry)))
 		    (gzochi:managed-vector-set!
-		     key-vector i (gzochi:managed-serializable-value ms)
-		     #:serialization (gzochi:managed-serializable-serialization
-				      ms)))
-		     
+		     key-vector i (cdr pair) #:serialization (car pair)))
 		  (gzochi:managed-vector-set!
 		   key-vector i (managed-hashtable-entry-key entry)))
 	      
