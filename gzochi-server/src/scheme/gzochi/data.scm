@@ -172,8 +172,8 @@
 	   (deserializer-module-name (read-module))
 	   (deserializer-procedure (gzochi:read-symbol port))
 	   (serialization (gzochi:make-serialization-reference
-			   serializer-module-name serializer-procedure
-			   deserializer-module-name deserializer-procedure))
+			   serializer-procedure serializer-module-name
+			   deserializer-procedure deserializer-module-name))
 	   (deserializer (gzochi:serialization-deserializer serialization)))
       (cons serialization (deserializer port))))
 
@@ -967,27 +967,27 @@
   (define-record-type managed-hashtable-entry
     (fields (immutable hash) ;; The hash code of the key
 
+	    ;; Whether the key is stored "inline" and wrapped in a
+	    ;; serialization reference that needs to be removed on retrieval
+	    
+	    (immutable wrapped-key?)
+
 	    ;; A reference to the key
 	    
 	    (immutable key managed-hashtable-entry-key-internal) 
 
-	    ;; Whether the key has a `gzochi:managed-serializable' wrapper that
-	    ;; needs to be removed on retrieval
-	    
-	    (immutable wrapped-key?)
+	    ;; Whether the value is stored "inline" and wrapped in a
+	    ;; serialization reference that needs to be removed on retrieval
+
+	    (mutable wrapped-value?
+		     managed-hashtable-entry-wrapped-value?
+		     managed-hashtable-entry-wrapped-value-set!)
 
 	    ;; A reference to the value
 	    
 	    (mutable value
 		     managed-hashtable-entry-value-internal
 		     managed-hashtable-entry-value-internal-set!)
-
-	    ;; Whether the value has a `gzochi:managed-serializable' wrapper
-	    ;; that needs to be removed on retrieval
-
-	    (mutable wrapped-value?
-		     managed-hashtable-entry-wrapped-value?
-		     managed-hashtable-entry-wrapped-value-set!)
 
 	    (mutable next)) ;; Linked list of entries with the same hash
 
@@ -1014,7 +1014,7 @@
 			  (cons value-serialization value)
 			  (gzochi:create-reference value))))
 	  
-	  (p hash key wrapped-key value wrapped-value #f))))))
+	  (p hash wrapped-key key wrapped-value value #f))))))
 
   ;; Serializer for `managed-hashtable-entry'. Tail-recursively invokes itself
   ;; to serialize subsequent entries in the hash chain.
@@ -1086,7 +1086,7 @@
 	
 	(if (gzochi:read-boolean port)
 	    (read-chained (cons partial chain))
-	    (connect chain))))
+	    (connect (cons partial chain)))))
 
     ;; Initiate the deserialization.
     
