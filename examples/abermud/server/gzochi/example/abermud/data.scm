@@ -226,9 +226,6 @@
        #:key-serialization (g:<-> gzochi:write-string gzochi:read-string)
        #:value-serialization (g:<-> abermud:write-words abermud:read-words))))
 
-  (define (find-words words text)
-    (gzochi:managed-hashtable-ref words text #f))
-
   ;; Finds all of the words associated with the specified word text. There may
   ;; be zero, one, or many, depending on how many word types share the 
   ;; specified text.
@@ -241,7 +238,7 @@
 
   (define (abermud:find-word text type)
     (find (lambda (word) (eq? (abermud:word-word-type word) type))
-	  (abermud:find-words text)))
+	  (or (abermud:find-words text) '())))
 
   ;; Convenience function to find in the word table the adjective with the 
   ;; specified text.
