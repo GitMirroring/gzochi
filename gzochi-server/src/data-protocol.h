@@ -1,5 +1,5 @@
 /* data-protocol.h: Prototypes and declarations for data-protocol.c
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -192,10 +192,15 @@ void gzochid_data_changeset_free (gzochid_data_changeset *);
   2 bytes: The big-endian encoding of the length of the key; key bytes follow
   2 bytes: The big-endian encoding of the length of the value
     Two zeros indicates a deletion; else the data follows
- */
 
-void gzochid_data_protocol_changeset_write
-(gzochid_data_changeset *, GByteArray *);
+  This function will refuse to write a payload larger than the maximum message
+  size to the target byte array. The function will return the number of changes
+  that were successfully written; when this number is less than the total number
+  of changes, the changeset must be split across multiple messages.
+*/
+
+size_t gzochid_data_protocol_changeset_write (gzochid_data_changeset *,
+					      GByteArray *);
 
 /*
   Deserialize and return a changeset from the specified byte buffer, or return

@@ -1,5 +1,5 @@
 /* data-protocol.c: Data structures, formats used by the gzochi meta dataserver
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -444,6 +444,17 @@ change_read (const unsigned char *bytes, size_t len,
     }
 }
 
+/* Calculate and return the serialized size in bytes of the specified 
+   `gzochid_data_change' struct. */
+
+static size_t
+change_size (const gzochid_data_change *change)
+{
+  return strlen (change->store) + 1
+    + g_bytes_get_size (change->key)
+    + (change->delete ? 2 : g_bytes_get_size (change->data));
+}
+
 /* Serializes the specified change record to the specified byte array. */
 
 static void
@@ -461,11 +472,11 @@ change_write (gzochid_data_change *change, GByteArray *arr)
   else write_bytes (change->data, arr);
 }
 
-void
+size_t
 gzochid_data_protocol_changeset_write (gzochid_data_changeset *changeset,
 				       GByteArray *arr)
 {
-  int i = 0;
+  unsigned short i = 0;
   size_t len = 0;
   
   g_byte_array_append
@@ -477,16 +488,26 @@ gzochid_data_protocol_changeset_write (gzochid_data_changeset *changeset,
   
   g_byte_array_set_size (arr, len + 2);
 
-  /* Write the object change count directly to the buffer. */
-  
-  gzochi_common_io_write_short (changeset->changes->len, arr->data, len);
+  /* Defer writing the number of changes in the message payload for a moment,
+     since we don't know for sure how many are going to fit. */
   
   for (; i < changeset->changes->len; i++)
     {
       gzochid_data_change *change = &g_array_index
 	(changeset->changes, gzochid_data_change, i);
+      size_t csize = change_size (change);
+
+      if (arr->len + csize > G_MAXUSHORT)
+	break;
+
       change_write (change, arr);
     }
+
+  /* Now go back and write the object change count directly to the buffer. */
+  
+  gzochi_common_io_write_short (i, arr->data, len);
+
+  return i;
 }
 
 gzochid_data_changeset *
