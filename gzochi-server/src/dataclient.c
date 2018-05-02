@@ -719,31 +719,78 @@ void
 gzochid_dataclient_submit_changeset
 (GzochidDataClient *client, char *app, GArray *changes)
 {
+  GList *messages = NULL;
   gzochid_data_changeset *changeset = gzochid_data_changeset_new (app, changes);
-  GByteArray *payload = g_byte_array_new ();
 
-  /* Serialize the changeset submission message. */
+  /* Perform one iteration over the changeset, breaking it into messages to send
+     to the meta server. */
   
-  gzochid_data_protocol_changeset_write (changeset, payload);
-
-  gzochid_trace
-    ("Submitting changeset for %s with %d elements; total %d bytes.", app,
-     changes->len, payload->len);
-  
-  if (payload->len <= MAX_MESSAGE_LENGTH)
+  while (TRUE)
     {
-      GBytes *payload_bytes = g_byte_array_free_to_bytes (payload);
+      GByteArray *payload = g_byte_array_new ();
+  
+      /* Serialize the changeset submission message. */
+  
+      size_t changes_written = gzochid_data_protocol_changeset_write
+	(changeset, payload);
 
-      write_message
-	(client, GZOCHID_DATA_PROTOCOL_SUBMIT_CHANGESET, payload_bytes);
-      g_bytes_unref (payload_bytes);
+      /* This might happen if we tried to submit a single object that was larger
+	 than 65k. */
+      
+      if (changes_written == 0)
+	{
+	  g_critical
+	    ("Refusing to submit %d-byte change for %s to meta server.",
+	     payload->len, app);
+
+	  g_byte_array_unref (payload);
+	  g_list_free_full (messages, (GDestroyNotify) g_bytes_unref);
+	  messages = NULL;
+	  
+	  break;
+	}
+      else
+	{
+	  messages = g_list_append
+	    (messages, g_byte_array_free_to_bytes (payload));
+
+	  /* Remove any changes that were successfully packaged into a 
+	     message. */
+	  
+	  if (changes_written < changeset->changes->len)
+	    g_array_remove_range (changeset->changes, 0, changes_written);
+	  else break;
+	}
     }
-  else
+  
+  if (messages != NULL)
     {
-      g_critical
-	("Refusing to submit %d-byte changeset for %s to meta server.",
-	 payload->len, app);
-      g_byte_array_unref (payload);
+      int i = 1, total_messages = g_list_length (messages);
+      GList *message_ptr = messages;
+
+      /* Now do a second pass to actually send the changeset messages up to the
+	 meta server. */
+      
+      while (message_ptr != NULL)
+	{
+	  GBytes *payload_bytes = message_ptr->data;
+
+	  if (total_messages == 1)
+	    gzochid_trace
+	      ("Submitting changeset for %s with %d elements; total %"
+	       G_GSIZE_FORMAT " bytes.", app, changes->len,
+	       g_bytes_get_size (payload_bytes));
+	  else gzochid_trace
+		 ("Submitting changeset %d/%d for %s; total %" G_GSIZE_FORMAT
+		  " bytes.", i++, total_messages, app,
+		  g_bytes_get_size (payload_bytes));
+	  
+	  write_message
+	    (client, GZOCHID_DATA_PROTOCOL_SUBMIT_CHANGESET, payload_bytes);
+	  message_ptr = message_ptr->next;
+	}
+
+      g_list_free_full (messages, (GDestroyNotify) g_bytes_unref);
     }
   
   gzochid_data_changeset_free (changeset);
