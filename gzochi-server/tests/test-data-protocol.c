@@ -1,5 +1,5 @@
 /* test-data-protocol.c: Test routines for data-protocol.c in gzochid.
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -98,7 +98,7 @@ test_changeset ()
   binding_change2a->key = g_bytes_new_static ("bar", 4);
   binding_change2a->data = g_bytes_new_static ("3", 2);
   
-  changeset1 = gzochid_data_changeset_new ("test", changes);
+  changeset1 = gzochid_data_changeset_new ("test", 123, changes);
   
   gzochid_data_protocol_changeset_write (changeset1, arr);
 
@@ -106,6 +106,7 @@ test_changeset ()
   changeset2 = gzochid_data_protocol_changeset_read (bytes);
 
   g_assert (changeset2 != NULL);
+  g_assert_cmpint (changeset2->id, ==, 123);
   
   object_change1b = &g_array_index (changes, gzochid_data_change, 0);
   object_change2b = &g_array_index (changes, gzochid_data_change, 1);

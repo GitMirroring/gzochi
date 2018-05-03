@@ -75,7 +75,8 @@ typedef struct _gzochid_data_change gzochid_data_change;
 struct _gzochid_data_changeset
 {
   char *app; /* The requesting application name. */
-
+  guint64 id; /* The connection-unique changeset id. */
+  
   /* An array of `gzochid_data_change' structs. */
   
   GArray *changes;
@@ -163,17 +164,18 @@ void gzochid_data_protocol_response_write
 gzochid_data_response *gzochid_data_protocol_response_read (GBytes *);
 
 /* Create and return a new changeset with the specified gzochi game application
-   name and change array. */
+   name, connection-unique id, and change array. */
 
-gzochid_data_changeset *gzochid_data_changeset_new (const char *, GArray *);
+gzochid_data_changeset *gzochid_data_changeset_new (const char *, guint64,
+						    GArray *);
 
 /* Create and return a new changeset with the specified gzochi game application
-   name and change array. The `GDestroyNotify' function, if provided, will be
-   applied to each element in the change array when 
+   name, connection-unique id, and change array. The `GDestroyNotify' function,
+   if provided, will be applied to each element in the change array when 
    `gzochid_data_changeset_free' is called.*/
 
 gzochid_data_changeset *gzochid_data_changeset_new_with_free_func
-(const char *, GArray *, GDestroyNotify);
+(const char *, guint64, GArray *, GDestroyNotify);
 
 /* Free the specified changeset. */
 
@@ -189,6 +191,7 @@ void gzochid_data_changeset_free (gzochid_data_changeset *);
   The format of each change is:
 
   `NULL'-terminated string: Name of the target store
+  8 bytes: The big-endian encoding of the connection-unique changeset id
   2 bytes: The big-endian encoding of the length of the key; key bytes follow
   2 bytes: The big-endian encoding of the length of the value
     Two zeros indicates a deletion; else the data follows

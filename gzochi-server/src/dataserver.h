@@ -42,6 +42,10 @@ enum
     /* The store name was not one of "oids" or "names." */
     
     GZOCHI_METAD_DATASERVER_ERROR_STORE_NAME,
+
+    /* Received a duplicate or unknown changeset id. */
+    
+    GZOCHI_METAD_DATASERVER_ERROR_CHANGESET_ID,
     
     GZOCHI_METAD_DATASERVER_ERROR_FAILED /* Generic data server failure. */
   };
@@ -104,18 +108,39 @@ void gzochi_metad_dataserver_release_range
 (GzochiMetadDataServer *, guint, const char *, const char *, GBytes *,
  GBytes *);
 
+/* Aborts all changeset submissions in progress initiated by the specified node
+   id within the specified data server. */
+
+void gzochi_metad_dataserver_abort_all (GzochiMetadDataServer *, guint);
+
 /* Releases all locks (read / write / range) held by the specified node id 
    within the specified data server. */ 
 
-void gzochi_metad_dataserver_release_all
-(GzochiMetadDataServer *, guint);
+void gzochi_metad_dataserver_release_all (GzochiMetadDataServer *, guint);
+
+/* Initiates the submission of a new series of changesets for the specified
+   application from the specified node id. The specified changeset id is used to
+   identify the changeset transaction across multiple calls to 
+   `gzochi_metad_dataserver_process_changeset'. Sets the optional `GError' if 
+   there is already a changeset submission in progress with the specified 
+   changeset id. */
+
+void gzochi_metad_dataserver_begin_changeset (GzochiMetadDataServer *, guint,
+					      const char *, guint64, GError **);
 
 /* Process the specified changeset on behalf of the specified node id with 
-   respect to the specified data server as a single, atomic transaction. Sets
-   the optional `GError' if the transaction cannot be committed (e.g., because 
-   of missing locks). */
+   respect to the specified data server. Sets the optional `GError' if the 
+   changeset cannot be processed (e.g., because of missing locks). */
 
 void gzochi_metad_dataserver_process_changeset
 (GzochiMetadDataServer *, guint, gzochid_data_changeset *, GError **);
+
+/* Completes the submission of the series of changesets for the specified
+   application from the specified node id identified by the specified changeset
+   id. Sets the optional `GError' if there is no changeset submission in 
+   progress with the specified changeset id. */
+
+void gzochi_metad_dataserver_end_changeset (GzochiMetadDataServer *, guint,
+					    const char *, guint64, GError **);
 
 #endif /* GZOCHI_METAD_DATASERVER_H */

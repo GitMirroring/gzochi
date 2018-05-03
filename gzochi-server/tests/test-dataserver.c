@@ -1,5 +1,5 @@
 /* test-dataserver.c: Tests for dataserver.c in gzochi-metad.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -505,7 +505,7 @@ test_process_changeset (dataserver_fixture *fixture, gconstpointer user_data)
   g_array_insert_val (changes, 4, binding_change2);
   g_array_insert_val (changes, 5, binding_change3);
 
-  changeset = gzochid_data_changeset_new ("test", changes);
+  changeset = gzochid_data_changeset_new ("test", 123, changes);
   
   test_storage_initialize (NULL);
   test_storage_open (test_context, "test/oids", GZOCHID_STORAGE_CREATE);
@@ -524,10 +524,18 @@ test_process_changeset (dataserver_fixture *fixture, gconstpointer user_data)
 
   put (names, "binding-1", 10, "1", 2);
   put (names, "binding-2", 10, "2", 2);
+
+  gzochi_metad_dataserver_begin_changeset
+    (fixture->server, 1, "test", 123, &err);
+
+  g_assert_no_error (err);
   
   gzochi_metad_dataserver_process_changeset
     (fixture->server, 1, changeset, &err);
 
+  g_assert_no_error (err);
+
+  gzochi_metad_dataserver_end_changeset (fixture->server, 1, "test", 123, &err);
   g_assert_no_error (err);
 
   transaction = iface->transaction_begin (test_context);

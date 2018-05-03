@@ -82,6 +82,25 @@
 #define GZOCHID_DATA_PROTOCOL_SUBMIT_CHANGESET 0x30
 
 /*
+  Begin the submission of a changeset spanning one or more 
+  `GZOCHID_DATA_PROTOCOL_SUBMIT_CHANGESET' messages.
+  
+  `NULL'-terminated string: Name of the submitting game application
+  8 bytes: A connection-unique identifier for the changeset
+ */
+#define GZOCHID_DATA_PROTOCOL_BEGIN_CHANGESET 0x32
+
+/*
+  Complete the submission of a changeset previously initiated via a 
+  `GZOCHID_DATA_PROTOCOL_BEGIN_CHANGESET' message.
+  
+  `NULL'-terminatedstring: Name of the submitting game application
+  8 bytes: The connection-unique identifier for the changeset
+*/
+
+#define GZOCHID_DATA_PROTOCOL_END_CHANGESET 0x34
+
+/*
   Release the point lock on the specified object key. Format:
   
   `NULL'-terminated string: Name of the requesting game application

@@ -319,6 +319,8 @@ client_dispatch (const GByteArray *buffer, gpointer user_data)
 	case GZOCHID_DATA_PROTOCOL_SUBMIT_CHANGESET:
 	case GZOCHID_DATA_PROTOCOL_RELEASE_KEY:
 	case GZOCHID_DATA_PROTOCOL_RELEASE_KEY_RANGE:
+	case GZOCHID_DATA_PROTOCOL_BEGIN_CHANGESET:
+	case GZOCHID_DATA_PROTOCOL_END_CHANGESET:
 	  {
 	    GByteArray *delegate_buffer = g_byte_array_sized_new (len);
 	    

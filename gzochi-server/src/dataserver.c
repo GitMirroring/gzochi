@@ -58,11 +58,16 @@ struct _gzochid_lockable_application_store
 
   gzochid_lock_table *oids_locks; /* Lock table for the object store. */
   gzochid_lock_table *names_locks; /* Lock table for the binding store. */
+
+  /* Map of node id (as `guint') to `GHashTable' mapping of changeset id (as 
+     `guint64') to `gzochid_storage_transaction *'. */
+
+  GHashTable *changeset_submissions; 
 };
 
 typedef struct _gzochid_lockable_application_store
 gzochid_lockable_application_store;
-  
+
 /* Boilerplate setup for the data server object. */
 
 /* The data server object. */
@@ -312,6 +317,8 @@ ensure_open_application_store (const GzochiMetadDataServer *server,
 	(iface, app, gzochid_storage_oid_strategy_new (iface, app));
       lockable_store->oids_locks = gzochid_lock_table_new ("oids");
       lockable_store->names_locks = gzochid_lock_table_new ("names");
+      lockable_store->changeset_submissions = g_hash_table_new_full
+	(g_int_hash, g_int_equal, free, (GDestroyNotify) g_hash_table_destroy);
       
       g_message ("Initializing application storage for '%s'.", app);
       
@@ -512,6 +519,44 @@ gzochi_metad_dataserver_request_next_key (GzochiMetadDataServer *server,
 }
 
 void
+gzochi_metad_dataserver_begin_changeset (GzochiMetadDataServer *server,
+					 guint node_id, const char *app,
+					 guint64 changeset_id, GError **err)
+{
+  gzochid_lockable_application_store *app_store =
+    ensure_open_application_store (server, app);
+  GHashTable *node_submissions = NULL;
+  
+  if (g_hash_table_contains (app_store->changeset_submissions, &node_id))
+    node_submissions = g_hash_table_lookup
+      (app_store->changeset_submissions, &node_id);
+  else
+    {
+      node_submissions = g_hash_table_new_full
+	(g_int64_hash, g_int64_equal, free, NULL);
+      g_hash_table_insert (app_store->changeset_submissions,
+			   g_memdup (&node_id, sizeof (guint)),
+			   node_submissions);
+    }
+
+  if (g_hash_table_contains (node_submissions, &changeset_id))
+    g_set_error
+      (err, GZOCHI_METAD_DATASERVER_ERROR,
+       GZOCHI_METAD_DATASERVER_ERROR_CHANGESET_ID,
+       "Changeset submission for changeset %" G_GUINT64_FORMAT " for %d/%s "
+       "already in progress.", changeset_id, node_id, app);
+  else
+    {
+      gzochid_storage_transaction *transaction = app_store->store->iface
+	->transaction_begin (app_store->store->storage_context);
+
+      g_hash_table_insert (node_submissions,
+			   g_memdup (&changeset_id, sizeof (guint64)),
+			   transaction);
+    }
+}
+
+void
 gzochi_metad_dataserver_process_changeset (GzochiMetadDataServer *server,
 					   guint node_id,
 					   gzochid_data_changeset *changeset,
@@ -521,9 +566,30 @@ gzochi_metad_dataserver_process_changeset (GzochiMetadDataServer *server,
   gboolean needs_rollback = FALSE;
   gzochid_lockable_application_store *app_store =
     ensure_open_application_store (server, changeset->app);
-  gzochid_storage_transaction *transaction = app_store->store->iface
-    ->transaction_begin (app_store->store->storage_context);
+  GHashTable *node_submissions = g_hash_table_lookup
+    (app_store->changeset_submissions, &node_id);
+  gzochid_storage_transaction *transaction = NULL;
 
+  if (node_submissions == NULL
+      || !g_hash_table_contains (node_submissions, &changeset->id))
+    {
+      g_set_error (err, GZOCHI_METAD_DATASERVER_ERROR,
+		   GZOCHI_METAD_DATASERVER_ERROR_CHANGESET_ID,
+		   "Unknown changeset %" G_GUINT64_FORMAT " for %d/%s.",
+		   changeset->id, node_id, changeset->app);
+      return;
+    }
+
+  transaction = g_hash_table_lookup (node_submissions, &changeset->id);
+
+  if (transaction->rollback)
+    {
+      g_debug ("Transaction for changeset %" G_GUINT64_FORMAT " for %d/%s has "
+	       "already been marked for rollback; ignoring further changes.",
+	       changeset->id, node_id, changeset->app);
+      return;
+    }
+  
   gzochid_trace ("Processing %d changes from %d/%s.", changeset->changes->len,
 		 node_id, changeset->app);
   
@@ -582,32 +648,64 @@ gzochi_metad_dataserver_process_changeset (GzochiMetadDataServer *server,
     }
     
   if (needs_rollback)
+    g_debug ("Changes from %d/%s rolled back during processing.", node_id,
+	     changeset->app);
+}
+
+void
+gzochi_metad_dataserver_end_changeset (GzochiMetadDataServer *server,
+				       guint node_id, const char *app,
+				       guint64 changeset_id, GError **err)
+{
+  gzochid_lockable_application_store *app_store =
+    ensure_open_application_store (server, app);
+  GHashTable *node_submissions = g_hash_table_lookup
+    (app_store->changeset_submissions, &node_id);
+  gzochid_storage_transaction *transaction = NULL;
+
+  if (node_submissions == NULL
+      || !g_hash_table_contains (node_submissions, &changeset_id))
     {
-      g_debug ("Changes from %d/%s rolled back during processing.", node_id,
-	       changeset->app);
+      g_set_error (err, GZOCHI_METAD_DATASERVER_ERROR,
+		   GZOCHI_METAD_DATASERVER_ERROR_CHANGESET_ID,
+		   "Unknown changeset %" G_GUINT64_FORMAT " for %d/%s.",
+		   changeset_id, node_id, app);
+      return;
+    }
+
+  transaction = g_hash_table_lookup (node_submissions, &changeset_id);
+
+  if (transaction->rollback)
+    {
+      g_debug ("Transaction for changeset %" G_GUINT64_FORMAT " for %d/%s is in"
+	       " a rollback-only state; cleaning up...", changeset_id, node_id,
+	       app);
       app_store->store->iface->transaction_rollback (transaction);
     }
   else
     {
       app_store->store->iface->transaction_prepare (transaction);
-
+  
       if (transaction->rollback)
 	{
 	  g_set_error
 	    (err, GZOCHI_METAD_DATASERVER_ERROR,
 	     GZOCHI_METAD_DATASERVER_ERROR_FAILED,
-	     "Transaction failed to prepare.");
-	  g_debug ("Changes from %d/%s rolled back during prepare.", node_id,
-		   changeset->app);
+	     "Transaction for changeset %" G_GUINT64_FORMAT " for %d/%s failed "
+	     "to prepare.", changeset_id, node_id, app);
+	  g_debug ("Changeset %" G_GUINT64_FORMAT " for %d/%s rolled back "
+		   "during prepare.", changeset_id, node_id, app);
 	  app_store->store->iface->transaction_rollback (transaction);
 	}
       else
 	{
-	  gzochid_trace ("Committed changes from %d/%s.", node_id,
-			 changeset->app);
 	  app_store->store->iface->transaction_commit (transaction);
+	  gzochid_trace ("Committed changes from %" G_GUINT64_FORMAT
+			 " for %d/%s.", changeset_id, node_id, app);
 	}
     }
+
+  g_hash_table_remove (node_submissions, &changeset_id);
 }
 
 void
@@ -692,6 +790,40 @@ gzochi_metad_dataserver_release_all (GzochiMetadDataServer *server,
 
       gzochid_lock_release_all (store->oids_locks, node_id);
       gzochid_lock_release_all (store->names_locks, node_id);
+    }
+}
+
+/* A `GHFunc' implementation for rolling back each changeset transaction 
+   associated with a particular node's participation in a particular 
+   application. */
+
+static void
+abort_submission_ghfunc (gpointer key, gpointer value, gpointer user_data)
+{
+  gzochid_lockable_application_store *app_store = user_data;
+  app_store->store->iface->transaction_rollback (value);
+}
+
+void
+gzochi_metad_dataserver_abort_all (GzochiMetadDataServer *server, guint node_id)
+{
+  GHashTableIter iter;
+  gpointer value = NULL;
+
+  g_hash_table_iter_init (&iter, server->application_stores);
+
+  while (g_hash_table_iter_next (&iter, NULL, &value))
+    {
+      gzochid_lockable_application_store *store = value;
+      GHashTable *node_submissions = g_hash_table_lookup
+	(store->changeset_submissions, &node_id);
+
+      if (node_submissions != NULL)
+	{      
+	  g_hash_table_foreach
+	    (node_submissions, abort_submission_ghfunc, store);
+	  g_hash_table_remove (store->changeset_submissions, &node_id);
+	}
     }
 }
 

@@ -125,10 +125,27 @@ gzochi_metad_dataserver_release_range (GzochiMetadDataServer *dataserver,
 }
 
 void
+gzochi_metad_dataserver_abort_all (GzochiMetadDataServer *dataserver,
+				     guint node_id)
+{
+  activity_log = g_list_append (activity_log, g_strdup ("ABORT ALL"));
+}
+
+void
 gzochi_metad_dataserver_release_all (GzochiMetadDataServer *dataserver,
 				     guint node_id)
 {
   activity_log = g_list_append (activity_log, g_strdup ("RELEASE ALL"));
+}
+
+void
+gzochi_metad_dataserver_begin_changeset (GzochiMetadDataServer *dataserver,
+					 guint node_id, const char *app,
+					 guint64 changeset_id, GError **err)
+{
+  activity_log = g_list_append
+    (activity_log, g_strdup_printf ("BEGIN CHANGESET/%s/%" G_GUINT64_FORMAT,
+				    app, changeset_id)); 
 }
 
 void
@@ -155,6 +172,16 @@ gzochi_metad_dataserver_process_changeset (GzochiMetadDataServer *dataserver,
 	       change->store, (char *) g_bytes_get_data (change->key, NULL),
 	       (char *) g_bytes_get_data (change->data, NULL)));
     }
+}
+
+void
+gzochi_metad_dataserver_end_changeset (GzochiMetadDataServer *dataserver,
+				       guint node_id, const char *app,
+				       guint64 changeset_id, GError **err)
+{
+  activity_log = g_list_append
+    (activity_log, g_strdup_printf ("END CHANGESET/%s/%" G_GUINT64_FORMAT, app,
+				    changeset_id)); 
 }
 
 struct _metaserver_wrapper_client
@@ -389,12 +416,28 @@ test_client_dispatch_one_release_range
 }
 
 static void
+test_client_dispatch_one_begin_changeset (dataserver_protocol_fixture *fixture,
+					  gconstpointer user_data)
+{
+  GByteArray *bytes = g_byte_array_new ();
+
+  g_byte_array_append
+    (bytes, "\x00\x0d\x32test\x00\x00\x00\x00\x00\x00\x00\x00\x7b", 16);
+  wrapper_protocol.dispatch (bytes, fixture->client);
+  g_byte_array_unref (bytes);
+
+  g_assert_cmpint (g_list_length (activity_log), ==, 1);
+  g_assert_cmpstr ((char *) activity_log->data, ==, "BEGIN CHANGESET/test/123");
+}
+
+static void
 test_client_dispatch_one_process_changeset
 (dataserver_protocol_fixture *fixture, gconstpointer user_data)
 {
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x3f\x30test", 8);
+  g_byte_array_append (bytes, "\x00\x47\x30test", 8);
+  g_byte_array_append (bytes, "\x00\x00\x00\x00\x00\x00\x00\x7b", 8);
   g_byte_array_append (bytes, "\x00\x04", 2);
   g_byte_array_append (bytes, "oids\x00\x00\x02""1\x00\x00\x00", 11);
   g_byte_array_append (bytes, "oids\x00\x00\x02""2\x00\x00\x04""foo", 15);
@@ -413,6 +456,21 @@ test_client_dispatch_one_process_changeset
 		   "PROCESS CHANGESET/test/names: DELETE KEY foo");
   g_assert_cmpstr (g_list_nth_data (activity_log, 3), ==,
 		   "PROCESS CHANGESET/test/names: SET KEY bar -> 3");
+}
+
+static void
+test_client_dispatch_one_end_changeset (dataserver_protocol_fixture *fixture,
+					gconstpointer user_data)
+{
+  GByteArray *bytes = g_byte_array_new ();
+
+  g_byte_array_append
+    (bytes, "\x00\x0d\x34test\x00\x00\x00\x00\x00\x00\x00\x00\x7b", 16);
+  wrapper_protocol.dispatch (bytes, fixture->client);
+  g_byte_array_unref (bytes);
+
+  g_assert_cmpint (g_list_length (activity_log), ==, 1);
+  g_assert_cmpstr ((char *) activity_log->data, ==, "END CHANGESET/test/123");
 }
 
 static void
@@ -441,8 +499,9 @@ test_client_error (dataserver_protocol_fixture *fixture,
 {
   wrapper_protocol.error (fixture->client);
 
-  g_assert_cmpint (g_list_length (activity_log), ==, 1);
-  g_assert_cmpstr ((char *) activity_log->data, ==, "RELEASE ALL");
+  g_assert_cmpint (g_list_length (activity_log), ==, 2);
+  g_assert_cmpstr ((char *) activity_log->data, ==, "ABORT ALL");
+  g_assert_cmpstr ((char *) activity_log->next->data, ==, "RELEASE ALL");
 }
 
 int
@@ -494,9 +553,20 @@ main (int argc, char *argv[])
      dataserver_protocol_fixture_tear_down);
 
   g_test_add
+    ("/client/dispatch/one/begin-changeset", dataserver_protocol_fixture, NULL,
+     dataserver_protocol_fixture_set_up,
+     test_client_dispatch_one_begin_changeset,
+     dataserver_protocol_fixture_tear_down);
+
+  g_test_add
     ("/client/dispatch/one/process-changeset", dataserver_protocol_fixture,
      NULL, dataserver_protocol_fixture_set_up,
      test_client_dispatch_one_process_changeset,
+     dataserver_protocol_fixture_tear_down);
+
+  g_test_add
+    ("/client/dispatch/one/end-changeset", dataserver_protocol_fixture, NULL,
+     dataserver_protocol_fixture_set_up, test_client_dispatch_one_end_changeset,
      dataserver_protocol_fixture_tear_down);
 
   g_test_add ("/client/dispatch/multiple", dataserver_protocol_fixture, NULL,

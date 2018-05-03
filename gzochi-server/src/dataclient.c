@@ -720,8 +720,20 @@ gzochid_dataclient_submit_changeset
 (GzochidDataClient *client, char *app, GArray *changes)
 {
   GList *messages = NULL;
-  gzochid_data_changeset *changeset = gzochid_data_changeset_new (app, changes);
+  static guint64 next_changeset_id = 0;
+  G_LOCK_DEFINE_STATIC (next_changeset_id);
+    
+  gzochid_data_changeset *changeset = NULL;
 
+  /* Guard the increment of the next changeset id - 64-bit operations aren't
+     guaranteed to be atomic. The changeset id is entirely ephemeral and only
+     needs to be unique with respect to the lifetime of a single node's
+     connection to the meta server. */
+  
+  G_LOCK (next_changeset_id);
+  changeset = gzochid_data_changeset_new (app, next_changeset_id++, changes);
+  G_UNLOCK (next_changeset_id);
+  
   /* Perform one iteration over the changeset, breaking it into messages to send
      to the meta server. */
   
@@ -765,9 +777,24 @@ gzochid_dataclient_submit_changeset
   
   if (messages != NULL)
     {
+      size_t len = 0;
       int i = 1, total_messages = g_list_length (messages);
       GList *message_ptr = messages;
+      GByteArray *begin_end_message = g_byte_array_new ();
+      GBytes *begin_end_message_bytes = NULL;
 
+      g_byte_array_append
+	(begin_end_message, (unsigned char *) app, strlen (app) + 1);
+
+      len = begin_end_message->len;
+      g_byte_array_set_size (begin_end_message, len + 8);
+      gzochi_common_io_write_long (changeset->id, begin_end_message->data, len);
+
+      begin_end_message_bytes = g_byte_array_free_to_bytes (begin_end_message);
+      
+      write_message (client, GZOCHID_DATA_PROTOCOL_BEGIN_CHANGESET,
+		     begin_end_message_bytes);
+      
       /* Now do a second pass to actually send the changeset messages up to the
 	 meta server. */
       
@@ -791,6 +818,10 @@ gzochid_dataclient_submit_changeset
 	}
 
       g_list_free_full (messages, (GDestroyNotify) g_bytes_unref);
+      write_message (client, GZOCHID_DATA_PROTOCOL_END_CHANGESET,
+		     begin_end_message_bytes);
+
+      g_bytes_unref (begin_end_message_bytes);
     }
   
   gzochid_data_changeset_free (changeset);

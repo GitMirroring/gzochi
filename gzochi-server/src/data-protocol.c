@@ -314,13 +314,15 @@ gzochid_data_protocol_response_read (GBytes *data)
 }
 
 gzochid_data_changeset *
-gzochid_data_changeset_new_with_free_func (const char *app, GArray *changes,
+gzochid_data_changeset_new_with_free_func (const char *app, guint64 id,
+					   GArray *changes,
 					   GDestroyNotify free_func)
 {
   gzochid_data_changeset *changeset =
     g_slice_alloc (sizeof (gzochid_data_changeset));
 
   changeset->app = strdup (app);
+  changeset->id = id;
   changeset->changes = g_array_ref (changes);
   changeset->free_func = free_func;
   
@@ -328,9 +330,9 @@ gzochid_data_changeset_new_with_free_func (const char *app, GArray *changes,
 }
 
 gzochid_data_changeset *
-gzochid_data_changeset_new (const char *app, GArray *changes)
+gzochid_data_changeset_new (const char *app, guint64 id, GArray *changes)
 {
-  return gzochid_data_changeset_new_with_free_func (app, changes, NULL);
+  return gzochid_data_changeset_new_with_free_func (app, id, changes, NULL);
 }
 
 /* Frees the memory held by the internal pointers for a change record. The 
@@ -484,6 +486,13 @@ gzochid_data_protocol_changeset_write (gzochid_data_changeset *changeset,
 
   len = arr->len;
 
+  /* Write the changeset id to the buffer. */
+  
+  g_byte_array_set_size (arr, len + 8);
+  gzochi_common_io_write_long (changeset->id, arr->data, len);
+  
+  len = arr->len;
+
   /* Grow the array by two bytes. */
   
   g_byte_array_set_size (arr, len + 2);
@@ -519,7 +528,8 @@ gzochid_data_protocol_changeset_read (GBytes *data)
   const unsigned char *bytes = g_bytes_get_data (data, &len);
   GArray *changes = NULL;
   gzochid_data_changeset *changeset = NULL;
-
+  guint64 id = 0;
+  
   const char *app = gzochid_protocol_read_str (bytes, len, &offset);
   
   if (app == NULL || offset == 0)
@@ -527,9 +537,14 @@ gzochid_data_protocol_changeset_read (GBytes *data)
 
   len -= offset;
 
-  if (len <= 2)
+  if (len <= 10)
     return NULL;
 
+  id = gzochi_common_io_read_long (bytes, offset);
+
+  offset += 8;
+  len -= 8;
+  
   num_changes = gzochi_common_io_read_short (bytes, offset);
 
   offset += 2;
@@ -566,7 +581,7 @@ gzochid_data_protocol_changeset_read (GBytes *data)
   else changes = g_array_new (FALSE, FALSE, sizeof (gzochid_data_change));
   
   changeset = gzochid_data_changeset_new_with_free_func
-    (app, changes, (GDestroyNotify) change_clear);
+    (app, id, changes, (GDestroyNotify) change_clear);
 
   /* Transfer ownership to the changeset record. */
   
