@@ -443,25 +443,15 @@ These settings control various aspects of gzochid's administrative
 and monitoring functionality.
 
 @table @samp
-@item context.enabled
-Set to @code{true} to enable the administrative context, which is
-responsible for collecting and reporting on a variety of statistics
-about the state of a running gzochid server and its hosted games.
-Disabling this feature (by setting this key to @code{false}) will
-net a small improvement in process memory consumption and CPU
-performance.
-
 @item module.debug.enabled
-Set to @code{true} to enable the debugging server. Has no effect if
-@samp{context.enabled} is not @code{true}.
+Set to @code{true} to enable the debugging server.
 
 @item module.debug.port
 The local port on which the debugging server should listen for
 incoming telnet connections.
 
 @item module.httpd.enabled
-Set to @code{true} to enable the monitoring web server. Has no
-effect if @samp{context.enabled} is not @code{true}.
+Set to @code{true} to enable the monitoring web server.
 
 @item module.httpd.port
 The local port on which the monitoring web server should listen for

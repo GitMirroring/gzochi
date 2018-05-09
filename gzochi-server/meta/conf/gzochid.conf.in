@@ -5,7 +5,6 @@
 
 [admin]
 
-context.enabled = true
 module.debug.enabled = true
 module.httpd.enabled = true
 
