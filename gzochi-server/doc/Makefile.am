@@ -18,13 +18,15 @@
 # along with this package.  If not, see <http://www.gnu.org/licenses/>.
 #
 
-info_TEXINFOS = gzochid.texi
+info_TEXINFOS = gzochi-metad.texi gzochid.texi
 
 dvi: # do nothing for make dvi
 pdf: # do nothing for make pdf
 ps: # do nothing for make ps
 
 gzochid_TEXINFOS = fdl.texi
+gzochi_metad_TEXINFOS = fdl.texi
+
 man_MANS = gzochid.8 \
 	gzochi-metad.8 \
 	gzochi-dump.1 \

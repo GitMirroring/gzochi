@@ -2,7 +2,7 @@
 
 @c %**start of header
 @setfilename gzochid.info
-@include version.texi
+@include version-gzochid.texi
 @settitle GZOCHID MANUAL-EDITION @value{EDITION}
 @defcodeindex op
 @c %**end of header

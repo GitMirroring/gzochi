@@ -2,6 +2,7 @@
 *.Po
 *.info
 version.texi
+version-*.texi
 Makefile
 Makefile.in
 .deps
@@ -26,6 +27,7 @@ compile
 test-driver
 mdate-sh
 install-sh
+stamp-1
 stamp-vti
 texinfo.tex
 *~
