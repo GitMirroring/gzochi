@@ -1,5 +1,5 @@
 /* event-meta.h: Prototypes and declarations for event-meta.c
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -40,15 +40,6 @@ enum _gzochi_metad_client_event_type
 
 typedef enum _gzochi_metad_client_event_type gzochi_metad_client_event_type;
 
-/* The core client event type definitions. */
-
-#define GZOCHI_METAD_TYPE_CLIENT_EVENT gzochi_metad_client_event_get_type ()
-
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochi_metad_client_event_get_type (void);
-
 /*
   The client event sub-type. The following properties are available:
   
@@ -58,20 +49,12 @@ GType gzochi_metad_client_event_get_type (void);
     console, if available; `NULL' otherwise  
 */
 
-typedef struct _GzochiMetadClientEvent GzochiMetadClientEvent;
+/* The core client event type definitions. */
 
-struct _GzochiMetadClientEventClass
-{
-  GzochidEventClass parent_class;
-};
+#define GZOCHI_METAD_TYPE_CLIENT_EVENT gzochi_metad_client_event_get_type ()
 
-typedef struct _GzochiMetadClientEventClass GzochiMetadClientEventClass;
-
-static inline GzochiMetadClientEvent *
-GZOCHI_METAD_CLIENT_EVENT (gconstpointer ptr) {
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochi_metad_client_event_get_type (), GzochiMetadClientEvent);
-}
+G_DECLARE_FINAL_TYPE (GzochiMetadClientEvent, gzochi_metad_client_event,
+		      GZOCHI_METAD, CLIENT_EVENT, GzochidEvent);
 
 /* Enumeration of session event types. */
 
@@ -88,15 +71,6 @@ enum _gzochi_metad_session_event_type
 
 typedef enum _gzochi_metad_session_event_type gzochi_metad_session_event_type;
 
-/* The core client event type definitions. */
-
-#define GZOCHI_METAD_TYPE_SESSION_EVENT gzochi_metad_session_event_get_type ()
-
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochi_metad_session_event_get_type (void);
-
 /*
   The session event sub-type. The following properties are available:
   
@@ -104,21 +78,15 @@ GType gzochi_metad_session_event_get_type (void);
   node-id: meta server-assigned id for the target application node
 */
 
-typedef struct _GzochiMetadSessionEvent GzochiMetadSessionEvent;
+/* The core session event type definitions. */
 
-struct _GzochiMetadSessionEventClass
-{
-  GzochidEventClass parent_class;
-};
+#define GZOCHI_METAD_TYPE_SESSION_EVENT gzochi_metad_session_event_get_type ()
 
-typedef struct _GzochiMetadSessionEventClass GzochiMetadSessionEventClass;
+G_DECLARE_FINAL_TYPE (GzochiMetadSessionEvent, gzochi_metad_session_event,
+		      GZOCHI_METAD, SESSION_EVENT, GzochidEvent);
 
-static inline GzochiMetadSessionEvent *
-GZOCHI_METAD_SESSION_EVENT (gconstpointer ptr) {
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochi_metad_session_event_get_type (), GzochiMetadSessionEvent);
-}
 
-/* End boilerplate. */
+
+
 
 #endif /* GZOCHI_METAD_EVENT_H */

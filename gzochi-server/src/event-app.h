@@ -39,15 +39,6 @@ enum _gzochid_meta_server_event_type
 
 typedef enum _gzochid_meta_server_event_type gzochid_meta_server_event_type;
 
-/* The core meta server event type definitions. */
-
-#define GZOCHID_TYPE_META_SERVER_EVENT gzochid_meta_server_event_get_type ()
-
-/* The following boilerplate can be consolidated once GLib 2.44 makes it into
-   Debian stable and `G_DECLARE_FINAL_TYPE' can be used. */
-
-GType gzochid_meta_server_event_get_type (void);
-
 /*
   The meta server event sub-type. The following properties are available:
 
@@ -56,21 +47,13 @@ GType gzochid_meta_server_event_get_type (void);
     console, if available; `NULL' otherwise
 */
 
-typedef struct _GzochidMetaServerEvent GzochidMetaServerEvent;
+/* The core meta server event type definitions. */
 
-struct _GzochidMetaServerEventClass
-{
-  GzochidEventClass parent_class;
-};
+#define GZOCHID_TYPE_META_SERVER_EVENT gzochid_meta_server_event_get_type ()
 
-typedef struct _GzochidMetaServerEventClass GzochidMetaServerEventClass;
+G_DECLARE_FINAL_TYPE (GzochidMetaServerEvent, gzochid_meta_server_event,
+		      GZOCHID, META_SERVER_EVENT, GzochidEvent);
 
-static inline GzochidMetaServerEvent *
-GZOCHID_META_SERVER_EVENT (gconstpointer ptr) {
-  return G_TYPE_CHECK_INSTANCE_CAST
-    (ptr, gzochid_meta_server_event_get_type (), GzochidMetaServerEvent);
-}
 
-/* End boilerplate. */
 
 #endif /* GZOCHID_EVENT_APP_H */
