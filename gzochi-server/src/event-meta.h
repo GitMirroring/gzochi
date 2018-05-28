@@ -85,8 +85,37 @@ typedef enum _gzochi_metad_session_event_type gzochi_metad_session_event_type;
 G_DECLARE_FINAL_TYPE (GzochiMetadSessionEvent, gzochi_metad_session_event,
 		      GZOCHI_METAD, SESSION_EVENT, GzochidEvent);
 
+/* Enumeration of task event types. */
 
+enum _gzochi_metad_task_event_type
+  {
+    TASK_ASSIGNED, /* A task has been assigned to a gzochid application node. */
+    TASK_CANCELED, /* A task has been canceled on a gzochid application node. */
+    
+    /* A task has been completed by a gzochid application node. */
 
+    TASK_COMPLETED,
 
+    /* A task has been submitted to the meta server from a gzochid application 
+       node. */
+    
+    TASK_SUBMITTED
+  };
+
+typedef enum _gzochi_metad_task_event_type gzochi_metad_task_event_type;
+
+/*
+  The task event sub-type. The following properties are available:
+  
+  application: the name of the associated gzochi game application
+  node-id: meta server-assigned id for the target application node
+*/
+
+/* The core task event type definitions. */
+
+#define GZOCHI_METAD_TYPE_TASK_EVENT gzochi_metad_task_event_get_type ()
+
+G_DECLARE_FINAL_TYPE (GzochiMetadTaskEvent, gzochi_metad_task_event,
+		      GZOCHI_METAD, TASK_EVENT, GzochidEvent);
 
 #endif /* GZOCHI_METAD_EVENT_H */

@@ -532,6 +532,7 @@ test_taskserver_SOURCES = test-taskserver.c
 test_taskserver_LDADD = \
 	$(top_builddir)/src/libgzochi_metad_la-taskserver.o \
 	$(top_builddir)/src/libgzochi_metad_la-appstate-mem.o \
+	$(top_builddir)/src/libgzochi_metad_la-event-meta.o \
 	$(top_builddir)/src/libgzochi_metad_la-taskmap-mem.o \
 	$(top_builddir)/src/libgzochid_la-event.o \
 	$(top_builddir)/src/libgzochid_la-resolver.o \

@@ -26,6 +26,7 @@
 #include "appstate-mem.h"
 #include "appstate.h"
 #include "event.h"
+#include "event-meta.h"
 #include "log.h"
 #include "meta-protocol.h"
 #include "socket.h"
@@ -401,13 +402,23 @@ assign_and_notify (GzochiMetadTaskServer *taskserver,
   gzochi_metad_taskmap_iface *taskmap_iface =
     GZOCHI_METAD_TASKMAP_IFACE (taskserver->taskmap);
   GError *taskmap_err = NULL;
+
+  gzochid_trace ("Assigning task %" G_GUINT64_FORMAT " to node %d/%s.",
+		 task_id, server_state->node_id, app);
   
   taskmap_iface->map_task
     (taskserver->taskmap, app, task_id, server_state->node_id, &taskmap_err);
-
+  
   assert (taskmap_err == NULL);
 
-  send_assign_task (server_state->socket, app, task_id); 
+  send_assign_task (server_state->socket, app, task_id);
+  gzochid_event_dispatch
+    (taskserver->event_source,
+     g_object_new (GZOCHI_METAD_TYPE_TASK_EVENT,
+		   "application", app,
+		   "node-id", server_state->node_id,
+		   "type", TASK_ASSIGNED,
+		   NULL));
 }
 
 /* Returns `TRUE' if the specified application server has requested to start 
@@ -583,15 +594,36 @@ gzochi_metad_taskserver_application_resubmitted
 		  
 		      return;
 		    }
+
+		  /* Dispatch both the `submitted' and `assigned' events; we're
+		     kind of retroactively acknowledging all of the tasks 
+		     submitted by the resubmission leader once it completes
+		     resubmission. */
+		  
+		  gzochid_event_dispatch
+		    (taskserver->event_source,
+		     g_object_new (GZOCHI_METAD_TYPE_TASK_EVENT,
+				   "application", app,
+				   "node-id", node_id,
+				   "type", TASK_SUBMITTED,
+				   NULL));
+		  
+		  gzochid_event_dispatch
+		    (taskserver->event_source,
+		     g_object_new (GZOCHI_METAD_TYPE_TASK_EVENT,
+				   "application", app,
+				   "node-id", node_id,
+				   "type", TASK_ASSIGNED,
+				   NULL));
 		}
 
-	      g_debug ("Application %s started by node %d after resubmitting "
+	      g_info ("Application %s started by node %d after resubmitting "
 		       "%d task(s).", app, node_id, resubmitted_tasks->len);
 	      
 	      g_hash_table_remove (server_state->resubmitted_tasks, app);
 	    }
-	  else g_debug ("Application %s started by node %d with no resubmitted "
-			"tasks.", app, node_id);
+	  else g_info ("Application %s started by node %d with no resubmitted "
+		       "tasks.", app, node_id);
 
 	  appstate_iface->start_application
 	    (taskserver->appstate, app, &appstate_err);
@@ -660,6 +692,9 @@ reelect_leader (GzochiMetadTaskServer *taskserver, const char *app)
       
       if (has_started_application (server_state, app))
 	{
+	  g_debug ("Electing node %d as new resubmisison leader for %s.",
+		   server_state->node_id, app);
+	  
 	  send_resubmit_tasks (server_state->socket, app);
 	  new_leader = TRUE;
 	  break;
@@ -677,6 +712,8 @@ reelect_leader (GzochiMetadTaskServer *taskserver, const char *app)
       gzochi_metad_appstate_iface *appstate_iface =
 	GZOCHI_METAD_APPSTATE_IFACE (taskserver->appstate);
 
+      g_debug ("No eligible leaders for %s; resubmission canceled.", app);
+      
       appstate_iface->cancel_resubmission
 	(taskserver->appstate, app, &appstate_err);
 
@@ -731,6 +768,9 @@ assign_unmapped_tasks (GzochiMetadTaskServer *taskserver, const char *app)
       connected_server_states_ptr = connected_server_states_ptr->next;
     }
 
+  g_debug ("Redistributing unmapped task for %s across %d server(s).",
+	   app, g_list_length (application_servers));
+  
   /* Then round-robin the task assignment over those servers until all tasks
      have been assigned. */
   
@@ -791,6 +831,9 @@ gzochi_metad_taskserver_server_disconnected (GzochiMetadTaskServer *taskserver,
       
       /* Unmap all the tasks mapped to the disconnected server. */
 
+      gzochid_trace
+	("Unmapping all tasks assigned to disconnected node %d.", node_id);
+      
       taskmap_iface->unmap_all (taskserver->taskmap, node_id);
       g_hash_table_remove (taskserver->connected_servers, &node_id);      
       
@@ -840,6 +883,13 @@ submit_task (GzochiMetadTaskServer *taskserver, int node_id, const char *app,
 	       task_id, node_id);
       propagate_taskmap_error (err, taskmap_err);
     }
+  else gzochid_event_dispatch
+	 (taskserver->event_source,
+	  g_object_new (GZOCHI_METAD_TYPE_TASK_EVENT,
+			"application", app,
+			"node-id", node_id,
+			"type", TASK_SUBMITTED,
+			NULL));
 }
 
 /*
@@ -925,6 +975,15 @@ gzochi_metad_taskserver_task_completed (GzochiMetadTaskServer *taskserver,
 	  gzochid_trace ("Unmapping task %s/%" G_GUINT64_FORMAT
 			 " completed on node %d.", app, task_id, node_id);
 	  iface->remove_task (taskserver->taskmap, app, task_id, &local_err);
+
+	  if (local_err == NULL)
+	    gzochid_event_dispatch
+	      (taskserver->event_source,
+	       g_object_new (GZOCHI_METAD_TYPE_TASK_EVENT,
+			     "application", app,
+			     "node-id", node_id,
+			     "type", TASK_COMPLETED,
+			     NULL));
 	}
       else g_debug ("Ignoring completion of task %s/%" G_GUINT64_FORMAT
 		    " on incorrect node %d.", app, task_id, node_id);
@@ -957,6 +1016,10 @@ gzochi_metad_taskserver_task_canceled (GzochiMetadTaskServer *taskserver,
       
       if (taskmap_err == NULL)
 	{
+	  gzochid_trace
+	    ("Removing task %" G_GUINT64_FORMAT " canceled by %d/%s.", task_id,
+	     node_id, app);
+	  
 	  taskmap_iface->remove_task
 	    (taskserver->taskmap, app, task_id, &taskmap_err);
 
@@ -965,6 +1028,14 @@ gzochi_metad_taskserver_task_canceled (GzochiMetadTaskServer *taskserver,
 	      connected_server_state *server_state = g_hash_table_lookup
 		(taskserver->connected_servers, &mapped_node_id);
 	      send_unassign_task (server_state->socket, app, task_id);
+
+	      gzochid_event_dispatch
+		(taskserver->event_source,
+		 g_object_new (GZOCHI_METAD_TYPE_TASK_EVENT,
+			       "application", app,
+			       "node-id", server_state->node_id,
+			       "type", TASK_CANCELED,
+			       NULL));
 	    }
 	  else propagate_taskmap_error (err, taskmap_err);
 	}
