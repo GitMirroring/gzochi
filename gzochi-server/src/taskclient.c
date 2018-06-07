@@ -27,8 +27,11 @@
 #include "auth_int.h"
 #include "data.h"
 #include "durable-task.h"
+#include "event.h"
+#include "event-app.h"
 #include "game.h"
 #include "gzochid-auth.h"
+#include "log.h"
 #include "meta-protocol.h"
 #include "schedule.h"
 #include "socket.h"
@@ -292,6 +295,8 @@ gzochid_taskclient_start_application (GzochidTaskClient *taskclient,
   
   size_t total_len = app_len + 4;
   unsigned char *buf = malloc (sizeof (unsigned char) * total_len);
+
+  g_debug ("Asking meta server for permission to start application %s.", app);
   
   gzochi_common_io_write_short (total_len - 3, buf, 0);
   buf[2] = GZOCHID_TASK_PROTOCOL_START_APP;
@@ -369,6 +374,8 @@ gzochid_taskclient_resubmit_tasks (GzochidTaskClient *taskclient,
       application_task_state *task_state =
 	ensure_application_task_state (taskclient, app);
 
+      g_debug ("Bootstrapping task resubmission for %s.", app);
+      
       g_rec_mutex_lock (&task_state->mutex);
       task_state->resubmission_leader = TRUE;
 
@@ -422,6 +429,8 @@ gzochid_taskclient_complete_resubmission (GzochidTaskClient *taskclient,
     {
       task_state->resubmission_leader = FALSE;
       send_complete_resubmission (taskclient->socket, app);
+
+      g_debug ("Completed task resubmission for %s.", app);
     }
   else g_set_error
 	 (err, GZOCHID_TASKCLIENT_ERROR,
@@ -439,7 +448,10 @@ gzochid_taskclient_application_started (GzochidTaskClient *taskclient,
     gzochid_game_server_lookup_application (taskclient->game_server, app);
 
   if (app_context != NULL)
-    gzochid_start_task_processing (app_context);
+    {
+      g_debug ("Starting normal task processing for %s.", app);
+      gzochid_start_task_processing (app_context);
+    }
   else g_set_error (err, GZOCHID_TASKCLIENT_ERROR,
 		    GZOCHID_TASKCLIENT_ERROR_UNKNOWN_APPLICATION,
 		    "No such application %s.", app);
@@ -479,7 +491,8 @@ send_submit_task (gzochid_reconnectable_socket *sock, const char *app,
 */
 
 static gboolean
-acknowledge_possible_unassignment (application_task_state *task_state,
+acknowledge_possible_unassignment (const char *app,
+				   application_task_state *task_state,
 				   guint64 task_id)
 {
   GList *unassigned_task_ptr = g_list_find_custom
@@ -491,6 +504,9 @@ acknowledge_possible_unassignment (application_task_state *task_state,
       task_state->unassigned_tasks = g_list_delete_link
 	(task_state->unassigned_tasks, unassigned_task_ptr);
 
+      gzochid_trace ("Unassigned task %s/%" G_GUINT64_FORMAT
+		     ", which was still bootstrapping.", app, task_id);
+      
       return TRUE;
     }
   else return FALSE;
@@ -533,6 +549,8 @@ gzochid_taskclient_submit_task (GzochidTaskClient *taskclient, const char *app,
   
   if (assigned_task_ptr != NULL)
     {
+      gzochid_event_source *event_source = NULL;
+  
       free (assigned_task_ptr->data);
 
       /* ...and use it to kind of complete the task assignment handshake by
@@ -542,13 +560,27 @@ gzochid_taskclient_submit_task (GzochidTaskClient *taskclient, const char *app,
       task_state->assigned_tasks = g_list_delete_link
 	(task_state->assigned_tasks, assigned_task_ptr);
       notify_server = FALSE;
+
+      gzochid_trace
+	("Completed assignment bootstrap for %s/%" G_GUINT64_FORMAT ".", app,
+	 task_id);
+      
+      g_object_get (app_context, "event-source", &event_source, NULL);
+
+      gzochid_event_dispatch
+	(event_source, g_object_new (GZOCHID_TYPE_DURABLE_TASK_EVENT,
+				     "application", app,
+				     "type", DURABLE_TASK_ASSIGNED,
+				     NULL));
+
+      g_source_unref ((GSource *) event_source);
     }
 
   /* It's also possible that we could have received an unassignment in the 
      window between when the assignment transaction began to commit and when 
      this function was called. */	 
   
-  else if (acknowledge_possible_unassignment (task_state, task_id))
+  else if (acknowledge_possible_unassignment (app, task_state, task_id))
     assigned = FALSE;
   
   /* Then, whether it was previously in the pending assignments list or not, we
@@ -561,7 +593,11 @@ gzochid_taskclient_submit_task (GzochidTaskClient *taskclient, const char *app,
 				  &task_id))
 	{
 	  if (notify_server)
-	    send_submit_task (taskclient->socket, app, task_id);
+	    {
+	      send_submit_task (taskclient->socket, app, task_id);
+	      gzochid_trace ("Submitted task %s/%" G_GUINT64_FORMAT ".", app,
+			     task_id);
+	    }
 	}
       else g_debug ("Not notifying server of already-mapped task %s/%"
 		    G_GUINT64_FORMAT "; updated its local task id.", app,
@@ -594,6 +630,9 @@ gzochid_taskclient_cancel_task (GzochidTaskClient *taskclient, const char *app,
   
   size_t total_len = app_len + 12;
   unsigned char *buf = malloc (sizeof (unsigned char) * (app_len + 12));
+
+  g_debug ("Cancelling task %s/%" G_GUINT64_FORMAT
+	   ", which is not locally assigned.", app, task_id);
   
   gzochi_common_io_write_short (total_len - 3, buf, 0);
   buf[2] = GZOCHID_TASK_PROTOCOL_CANCEL_TASK;
@@ -654,7 +693,10 @@ gzochid_taskclient_complete_task (GzochidTaskClient *taskclient,
   /* Was this task previously mapped? If so, unmap it. */
   
   if (g_hash_table_remove (task_state->qualified_task_to_local_task, &task_id))
-    send_task_completed (taskclient->socket, app, task_id);
+    {
+      send_task_completed (taskclient->socket, app, task_id);
+      gzochid_trace ("Completed task %s/%" G_GUINT64_FORMAT ".", app, task_id);
+    }
 
   /* If not, that merits an error, since it shouldn't be possible for a task to
      complete before getting an entry in the mapping table. */
@@ -708,7 +750,9 @@ assigned_task_transactional_worker (GzochidApplicationContext *app_context,
 
       /* See if it was unassigned... */
       
-      else if (acknowledge_possible_unassignment (task_state, *task_id_ptr))
+      else if (acknowledge_possible_unassignment
+	       (app_name, task_state, *task_id_ptr))
+
 	gzochid_tx_debug
 	  (app_context, "Assigned task %s/%" G_GUINT64_FORMAT " was "
 	   "asynchronously unassigned.", app_name, *task_id_ptr);
@@ -755,7 +799,9 @@ assigned_task_catch_worker (GzochidApplicationContext *app_context,
 
   /* It might've been unassigned... */
   
-  else if (!acknowledge_possible_unassignment (task_state, *task_id_ptr))
+  else if (!acknowledge_possible_unassignment
+	   (app_name, task_state, *task_id_ptr))
+
     g_debug ("Failed to clean up assigned task %s/%" G_GUINT64_FORMAT
 	     " that could not be scheduled.", app_name, *task_id_ptr);
   
@@ -823,7 +869,7 @@ gzochid_taskclient_task_assigned (GzochidTaskClient *taskclient,
      unassigned before it could be bootstrapped into the task queue. If that
      happened, we need to clear it from the unassigned task list. */
   
-  if (acknowledge_possible_unassignment (task_state, task_id))
+  if (acknowledge_possible_unassignment (app, task_state, task_id))
     g_debug ("Re-assigning previously unassigned task %s/%" G_GUINT64_FORMAT,
 	     app, task_id);
 
@@ -840,6 +886,9 @@ gzochid_taskclient_task_assigned (GzochidTaskClient *taskclient,
 	  task_state->assigned_tasks = g_list_prepend
 	    (task_state->assigned_tasks, g_memdup (&task_id, sizeof (guint64)));
 
+	  gzochid_trace ("Bootstrapping task assignment for %s/%"
+			 G_GUINT64_FORMAT ".", app, task_id);
+	  
 	  /* Submit the assignment bootstrap task, which will ensure that the
 	     task will get scheduled through the durable task scheduling module,
 	     leading in turn to it flowing back into the taskclient via
@@ -887,10 +936,25 @@ gzochid_taskclient_task_unassigned (GzochidTaskClient *taskclient,
   
   if (local_task_id != NULL)
     {
+      gzochid_event_source *event_source = NULL;
+      
       /* ...and remove it from the mapping table. */
       
       gzochid_schedule_remove_task (taskclient->task_queue, *local_task_id);
       g_hash_table_remove (task_state->qualified_task_to_local_task, &task_id);
+
+      gzochid_trace ("Synchronously unassigned scheduled task %s/%"
+		     G_GUINT64_FORMAT ".", app, task_id);
+      
+      g_object_get (app_context, "event-source", &event_source, NULL);
+
+      gzochid_event_dispatch
+	(event_source, g_object_new (GZOCHID_TYPE_DURABLE_TASK_EVENT,
+				     "application", app,
+				     "type", DURABLE_TASK_UNASSIGNED,
+				     NULL));
+
+      g_source_unref ((GSource *) event_source);
     }
   else
     {
@@ -911,6 +975,9 @@ gzochid_taskclient_task_unassigned (GzochidTaskClient *taskclient,
 	  task_state->unassigned_tasks = g_list_append
 	    (task_state->unassigned_tasks,
 	     g_memdup (&task_id, sizeof (guint64)));
+
+	  gzochid_trace ("Asynchronously unassigning task %s/%" G_GUINT64_FORMAT
+			 ", which was not yet scheduled.", app, task_id);
 	}
       else g_set_error
 	     (err, GZOCHID_TASKCLIENT_ERROR,

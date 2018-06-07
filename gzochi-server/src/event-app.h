@@ -1,5 +1,5 @@
 /* event-app.h: Prototypes and declarations for event-app.c
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -54,6 +54,36 @@ typedef enum _gzochid_meta_server_event_type gzochid_meta_server_event_type;
 G_DECLARE_FINAL_TYPE (GzochidMetaServerEvent, gzochid_meta_server_event,
 		      GZOCHID, META_SERVER_EVENT, GzochidEvent);
 
+/* Enumeration of durable task event types. */
 
+enum _gzochid_durable_task_event_type
+  {
+    /* A durable task has been assigned by the meta server. */
+
+    DURABLE_TASK_ASSIGNED, 
+
+    DURABLE_TASK_CANCELED, /* A durable task has been canceled. */    
+    DURABLE_TASK_COMPLETED, /* A durable task has been completed. */
+    DURABLE_TASK_SUBMITTED, /* A durable task has been submitted. */
+
+    /* A task has been unassigned by the meta server. */
+
+    DURABLE_TASK_UNASSIGNED, 
+  };
+
+typedef enum _gzochid_durable_task_event_type gzochid_durable_task_event_type;
+
+/*
+  The durable task event sub-type. The following properties are available:
+
+  application: the name of the associated gzochi game application
+*/
+
+/* The core durable task event type definitions. */
+
+#define GZOCHID_TYPE_DURABLE_TASK_EVENT gzochid_durable_task_event_get_type ()
+
+G_DECLARE_FINAL_TYPE (GzochidDurableTaskEvent, gzochid_durable_task_event,
+		      GZOCHID, DURABLE_TASK_EVENT, GzochidEvent);
 
 #endif /* GZOCHID_EVENT_APP_H */

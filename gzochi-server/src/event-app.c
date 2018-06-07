@@ -1,5 +1,5 @@
 /* event-app.c: gzochid-specific event type implementations
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -143,5 +143,100 @@ gzochid_meta_server_event_class_init (GzochidMetaServerEventClass *klass)
 
 static void
 gzochid_meta_server_event_init (GzochidMetaServerEvent *self)
+{
+}
+
+struct _GzochidDurableTaskEvent
+{
+  GzochidEvent parent_instance; /* The base struct, for casting. */
+
+  char *app; /* The gzochi game application name. */
+};
+
+G_DEFINE_TYPE (GzochidDurableTaskEvent, gzochid_durable_task_event,
+	       GZOCHID_TYPE_EVENT);
+
+enum gzochid_durable_task_event_properties
+  {
+    PROP_DURABLE_TASK_EVENT_APPLICATION = 1,
+    N_DURABLE_TASK_EVENT_PROPERTIES
+  };
+
+static GParamSpec *
+durable_task_event_properties[N_DURABLE_TASK_EVENT_PROPERTIES] = { NULL };
+
+static void
+gzochid_durable_task_event_get_property (GObject *object, guint property_id,
+					 GValue *value, GParamSpec *pspec)
+{
+  GzochidDurableTaskEvent *event = GZOCHID_DURABLE_TASK_EVENT (object);
+
+  switch (property_id)
+    {
+    case PROP_DURABLE_TASK_EVENT_APPLICATION:
+      g_value_set_static_string (value, event->app);
+      break;
+      
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
+      break;
+    }
+}
+
+static void
+gzochid_durable_task_event_set_property (GObject *object, guint property_id,
+					 const GValue *value, GParamSpec *pspec)
+{
+  GzochidDurableTaskEvent *event = GZOCHID_DURABLE_TASK_EVENT (object);
+
+  switch (property_id)
+    {
+    case PROP_DURABLE_TASK_EVENT_APPLICATION:
+      if (event->app != NULL)
+	{
+	  free (event->app);
+	  event->app = NULL;
+	}
+      if (g_value_get_string (value) != NULL)	
+	event->app = strdup (g_value_get_string (value));
+      break;
+      
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
+      break;
+    }
+}
+
+static void
+gzochid_durable_task_event_finalize (GObject *object)
+{
+  GzochidDurableTaskEvent *self = GZOCHID_DURABLE_TASK_EVENT (object);
+
+  if (self->app != NULL)
+    free (self->app);
+
+  G_OBJECT_CLASS (gzochid_durable_task_event_parent_class)->finalize (object);
+}
+
+static void
+gzochid_durable_task_event_class_init (GzochidDurableTaskEventClass *klass)
+{
+  GObjectClass *object_class = G_OBJECT_CLASS (klass);
+
+  object_class->get_property = gzochid_durable_task_event_get_property;
+  object_class->set_property = gzochid_durable_task_event_set_property;
+  object_class->finalize = gzochid_durable_task_event_finalize;
+  
+  durable_task_event_properties[PROP_DURABLE_TASK_EVENT_APPLICATION] =
+    g_param_spec_string ("application", "app", "The gzochi game application",
+			 NULL, G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY);
+  
+  g_object_class_install_properties
+    (object_class, N_DURABLE_TASK_EVENT_PROPERTIES,
+     durable_task_event_properties);
+}
+
+static void
+gzochid_durable_task_event_init (GzochidDurableTaskEvent *self)
 {
 }

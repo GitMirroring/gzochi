@@ -506,6 +506,7 @@ test_taskclient_LDADD = $(top_builddir)/src/libgzochid_la-taskclient.o \
 	$(top_builddir)/src/libgzochid_la-config.o \
 	$(top_builddir)/src/libgzochid_la-durable-task.o \
 	$(top_builddir)/src/libgzochid_la-event.o \
+	$(top_builddir)/src/libgzochid_la-event-app.o \
 	$(top_builddir)/src/libgzochid_la-queue.o \
 	$(top_builddir)/src/libgzochid_la-task.o \
 	$(top_builddir)/src/libgzochid_la-tx.o \

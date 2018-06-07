@@ -28,6 +28,8 @@
 #include "data.h"
 #include "descriptor.h"
 #include "durable-task.h"
+#include "event.h"
+#include "event-app.h"
 #include "gzochid-auth.h"
 #include "schedule.h"
 #include "scheme-task.h"
@@ -164,6 +166,7 @@ schedule_and_submit (gzochid_application_state *state,
 		     durable_task_transaction_context *tx_context)
 {
   GError *err = NULL;
+  gzochid_event_source *event_source = NULL;
   GzochidTaskQueue *task_queue = NULL; 
   GzochidTaskClient *taskclient = NULL;
 
@@ -175,7 +178,10 @@ schedule_and_submit (gzochid_application_state *state,
   const char *app_name =
     gzochid_application_context_get_name (tx_context->app_context);
 
-  g_object_get (tx_context->app_context, "task-queue", &task_queue, NULL);
+  g_object_get (tx_context->app_context,
+		"event-source", &event_source,
+		"task-queue", &task_queue,
+		NULL);
 
   if (metaclient != NULL)
     g_object_get (metaclient, "task-client", &taskclient, NULL);
@@ -219,6 +225,12 @@ schedule_and_submit (gzochid_application_state *state,
 		}
 	    }
 
+	  gzochid_event_dispatch
+	    (event_source, g_object_new (GZOCHID_TYPE_DURABLE_TASK_EVENT,
+					 "application", app_name,
+					 "type", DURABLE_TASK_SUBMITTED,
+					 NULL));
+
 	  scheduled_tasks = scheduled_tasks->next;
 	}
 
@@ -231,28 +243,41 @@ schedule_and_submit (gzochid_application_state *state,
       scheduled_task_oids = scheduled_task_oids->next;	  
     }
 
-  if (tx_context->should_notify)
+  /* Also submit any task completions... */
+  
+  while (completed_task_oids != NULL)
     {
-      /* Also submit any task completions... */
+      guint64 *task_oid = completed_task_oids->data;
       
-      while (completed_task_oids != NULL)
-	{
-	  guint64 *task_oid = completed_task_oids->data;
-	  
-	  gzochid_taskclient_complete_task
-	    (taskclient, app_name, *task_oid, NULL);
-	  completed_task_oids = completed_task_oids->next;
-	}
+      if (tx_context->should_notify)
+	gzochid_taskclient_complete_task
+	  (taskclient, app_name, *task_oid, NULL);
 
-      /* ...and task cancellations. */
+      gzochid_event_dispatch (event_source,
+			      g_object_new (GZOCHID_TYPE_DURABLE_TASK_EVENT,
+					    "application", app_name,
+					    "type", DURABLE_TASK_COMPLETED,
+					    NULL));
       
-      while (canceled_task_oids != NULL)
-	{
-	  guint64 *task_oid = canceled_task_oids->data;
+      completed_task_oids = completed_task_oids->next;
+    }
 
-	  gzochid_taskclient_cancel_task (taskclient, app_name, *task_oid);
-	  canceled_task_oids = canceled_task_oids->next;
-	}
+  /* ...and task cancellations. */
+      
+  while (canceled_task_oids != NULL)
+    {
+      guint64 *task_oid = canceled_task_oids->data;
+
+      if (tx_context->should_notify)
+	gzochid_taskclient_cancel_task (taskclient, app_name, *task_oid);
+
+      gzochid_event_dispatch (event_source,
+			      g_object_new (GZOCHID_TYPE_DURABLE_TASK_EVENT,
+					    "application", app_name,
+					    "type", DURABLE_TASK_CANCELED,
+					    NULL));
+
+      canceled_task_oids = canceled_task_oids->next;
     }
 
   if (tx_context->is_resubmitting)
@@ -279,6 +304,7 @@ schedule_and_submit (gzochid_application_state *state,
     g_object_unref (taskclient);
 
   g_object_unref (task_queue);
+  g_source_unref ((GSource *) event_source);
 }
 
 static void 
