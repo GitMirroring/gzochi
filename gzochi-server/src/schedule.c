@@ -484,6 +484,13 @@ gzochid_schedule_submit_task_chain (GzochidTaskQueue *task_queue, GList *tasks)
   gzochid_schedule_submit_task (task_queue, task);
 }
 
+/*
+  Wraps the specified task in a `pending_task' wrapper and adds it to the task
+  queue, waking up the scheduler. Returns the `pending_task' wrapper.
+  
+  This function must be called with the task queue mutex held.
+*/
+
 static pending_task *
 submit_task (GzochidTaskQueue *task_queue, GzochidTask *task,
 	     gboolean destroy_on_execute)
@@ -491,11 +498,9 @@ submit_task (GzochidTaskQueue *task_queue, GzochidTask *task,
   pending_task *pending_task = pending_task_new (task, destroy_on_execute);
   pending_task_key *pending_task_key = pending_task_key_new (pending_task);
   
-  g_mutex_lock (&task_queue->mutex);
   gzochid_seq_hash_table_insert
     (task_queue->queue, pending_task_key, pending_task);
   g_cond_signal (&task_queue->cond);
-  g_mutex_unlock (&task_queue->mutex);
 
   return pending_task;
 }
@@ -503,8 +508,16 @@ submit_task (GzochidTaskQueue *task_queue, GzochidTask *task,
 guint64
 gzochid_schedule_submit_task (GzochidTaskQueue *task_queue, GzochidTask *task)
 {
-  pending_task *ptask = submit_task (task_queue, task, TRUE);
-  return ptask->ephemeral_task_id;
+  guint64 ephemeral_task_id = 0;
+  pending_task *ptask = NULL;
+
+  g_mutex_lock (&task_queue->mutex);
+
+  ptask = submit_task (task_queue, task, TRUE);
+  ephemeral_task_id = ptask->ephemeral_task_id;
+
+  g_mutex_unlock (&task_queue->mutex);
+  return ephemeral_task_id;
 }
 
 gboolean
@@ -529,7 +542,11 @@ gzochid_schedule_remove_task (GzochidTaskQueue *task_queue,
 void 
 gzochid_schedule_run_task (GzochidTaskQueue *task_queue, GzochidTask *task)
 {
-  pending_task *pending_task = submit_task (task_queue, task, FALSE);
+  pending_task *pending_task = NULL;
+
+  g_mutex_lock (&task_queue->mutex);
+  pending_task = submit_task (task_queue, task, FALSE);
+  g_mutex_unlock (&task_queue->mutex);
 
   g_mutex_lock (&pending_task->mutex);
   while (pending_task->state == GZOCHID_PENDING_TASK_STATE_PENDING)
