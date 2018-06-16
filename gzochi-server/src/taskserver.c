@@ -1033,6 +1033,14 @@ gzochi_metad_taskserver_task_canceled (GzochiMetadTaskServer *taskserver,
 		(taskserver->event_source,
 		 g_object_new (GZOCHI_METAD_TYPE_TASK_EVENT,
 			       "application", app,
+			       "node-id", mapped_node_id,
+			       "type", TASK_UNASSIGNED,
+			       NULL));
+
+	      gzochid_event_dispatch
+		(taskserver->event_source,
+		 g_object_new (GZOCHI_METAD_TYPE_TASK_EVENT,
+			       "application", app,
 			       "node-id", server_state->node_id,
 			       "type", TASK_CANCELED,
 			       NULL));

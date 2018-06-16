@@ -99,7 +99,11 @@ enum _gzochi_metad_task_event_type
     /* A task has been submitted to the meta server from a gzochid application 
        node. */
     
-    TASK_SUBMITTED
+    TASK_SUBMITTED,
+
+    /* A task has been unassigned from a gzochid application node. */
+    
+    TASK_UNASSIGNED
   };
 
 typedef enum _gzochi_metad_task_event_type gzochi_metad_task_event_type;
