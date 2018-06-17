@@ -76,9 +76,9 @@ struct _durable_task_transaction_context
   
   GList *canceled_task_oids;
 
-  /* Tasks completed in this transaction, as a list of `guint64 *'. */
+  /* Pointer to the oid of the task completing in this transaction, if any. */
 
-  GList *completed_task_oids;
+  guint64 *completed_task_oid;
 };
 
 typedef struct _durable_task_transaction_context
@@ -144,7 +144,10 @@ cleanup_transaction (durable_task_transaction_context *tx_context)
   g_list_free_full (tx_context->scheduled_tasks, g_object_unref);
 
   g_list_free_full (tx_context->scheduled_task_oids, free);
-  g_list_free_full (tx_context->completed_task_oids, free);
+
+  if (tx_context->completed_task_oid != NULL)
+    free (tx_context->completed_task_oid);
+
   g_list_free_full (tx_context->canceled_task_oids, free);
   
   g_object_unref (tx_context->app_context);
@@ -172,7 +175,6 @@ schedule_and_submit (gzochid_application_state *state,
 
   GList *scheduled_tasks = tx_context->scheduled_tasks;
   GList *scheduled_task_oids = tx_context->scheduled_task_oids;
-  GList *completed_task_oids = tx_context->completed_task_oids;
   GList *canceled_task_oids = tx_context->canceled_task_oids;
 
   const char *app_name =
@@ -245,21 +247,23 @@ schedule_and_submit (gzochid_application_state *state,
 
   /* Also submit any task completions... */
   
-  while (completed_task_oids != NULL)
+  if (tx_context->completed_task_oid != NULL)
     {
-      guint64 *task_oid = completed_task_oids->data;
-      
       if (tx_context->should_notify)
-	gzochid_taskclient_complete_task
-	  (taskclient, app_name, *task_oid, NULL);
+	{
+	  GError *err = NULL;
+	  
+	  gzochid_taskclient_complete_task
+	    (taskclient, app_name, *tx_context->completed_task_oid, &err);
+
+	  assert (err == NULL);
+	}
 
       gzochid_event_dispatch (event_source,
 			      g_object_new (GZOCHID_TYPE_DURABLE_TASK_EVENT,
 					    "application", app_name,
 					    "type", DURABLE_TASK_COMPLETED,
-					    NULL));
-      
-      completed_task_oids = completed_task_oids->next;
+					    NULL));      
     }
 
   /* ...and task cancellations. */
@@ -693,10 +697,9 @@ durable_task_application_worker (GzochidApplicationContext *context,
 
 	/* Only need to track completions if we're going to be sending them to
 	   the meta server. */
-	
-	tx_context->completed_task_oids = g_list_append
-	  (tx_context->completed_task_oids,
-	   g_memdup (&task->handle_oid, sizeof (guint64)));
+
+	tx_context->completed_task_oid =
+	  g_memdup (&task->handle_oid, sizeof (guint64));
     }
   else
     {
@@ -1100,6 +1103,9 @@ coordinator_worker (GzochidApplicationContext *app_context,
 	 next_task_handle, NULL);
       gzochid_durable_application_task *task = NULL;
 
+      durable_task_transaction_context *tx_context =
+	join_transaction (app_context);
+
       /* Repeating tasks are not supported as members of a task chain. */
   
       assert (!next_task_handle->repeats);
@@ -1134,6 +1140,12 @@ coordinator_worker (GzochidApplicationContext *app_context,
 
       gzochid_durable_application_task_free (task);      
 
+      if (tx_context->completed_task_oid != NULL)
+	{
+	  free (tx_context->completed_task_oid);
+	  tx_context->completed_task_oid = NULL;
+	}
+      
       /* ...so check for it indirectly. If the transaction has been marked for
 	 rollback, that's (probably) okay; the outer transaction execution 
 	 system will handle retrying it or ultimately cleaning it up. */
@@ -1163,7 +1175,18 @@ coordinator_worker (GzochidApplicationContext *app_context,
 	      /* If the queue has no next element, then run the clean up 
 		 process in the current transaction. */
 	      
-	      else cleanup_coordinator_task (app_context, task_chain_context);
+	      else
+		{
+		  cleanup_coordinator_task (app_context, task_chain_context);
+
+		  if (tx_context->should_notify)
+
+		    /* Only need to track completions if we're going to be 
+		       sending them to the meta server. */
+    
+		    tx_context->completed_task_oid =
+		      g_memdup (&task_chain_context_ref->oid, sizeof (guint64));
+		}		  
 	    }
 	  else
 	    {
