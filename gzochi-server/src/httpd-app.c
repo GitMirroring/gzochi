@@ -502,6 +502,25 @@ app_info (const GMatchInfo *match_info, gzochid_http_response_sink *sink,
       g_string_append (response_str, "      </tr>\n");
     }
 
+  g_string_append (response_str, "      <tr>\n");
+  g_string_append (response_str, "        <td>Tasks assigned</td>\n");
+  g_string_append_printf
+    (response_str, "        <td>%ld</td>\n",
+     app_stats->tasks_submitted + app_stats->tasks_assigned);
+  g_string_append (response_str, "      </tr>\n");
+
+  g_string_append (response_str, "      <tr>\n");
+  g_string_append (response_str, "        <td>Tasks completed</td>\n");
+  g_string_append_printf (response_str, "        <td>%ld</td>\n",
+			  app_stats->tasks_completed);
+  g_string_append (response_str, "      </tr>\n");
+  g_string_append (response_str, "      <tr>\n");
+
+  g_string_append (response_str, "        <td>Tasks unassigned</td>\n");
+  g_string_append_printf (response_str, "        <td>%ld</td>\n",
+			  app_stats->tasks_unassigned);
+  g_string_append (response_str, "      </tr>\n");
+
   g_string_append (response_str, "    </table>\n");
   append_footer (response_str);
 

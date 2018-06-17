@@ -1,5 +1,5 @@
 /* stats.h: Prototypes and declarations for stats.c
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2018 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -75,6 +75,24 @@ struct _GzochidApplicationStats
      store. */
 
   unsigned long bytes_written;
+
+  /* The total number of durable tasks submitted locally for the application. */
+  
+  unsigned long tasks_submitted;
+
+  /* The total number of durable tasks for the application assigned to the
+     local server. */
+  
+  unsigned long tasks_assigned;
+
+  /* The total number of durable tasks completed locally for the application. */
+  
+  unsigned long tasks_completed;
+
+  /* The total number of durable tasks for the application unassigned from the
+     local server. */
+  
+  unsigned long tasks_unassigned;
 };
 
 typedef struct _GzochidApplicationStats GzochidApplicationStats;

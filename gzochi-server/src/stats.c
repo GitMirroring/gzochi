@@ -24,6 +24,7 @@
 #include <sys/time.h>
 
 #include "event.h"
+#include "event-app.h"
 #include "stats.h"
 
 /* A "copy" function for use with the GObject system as part of the 
@@ -59,6 +60,24 @@ update_from_data_event (GzochidApplicationStats *stats,
     case BYTES_READ: stats->bytes_read += bytes; break;
     case BYTES_WRITTEN: stats->bytes_written += bytes; break;
     default: assert (1 == 0);
+    }
+}
+
+/* Updates the state of the specified stats object with the fields from a
+   `GzochidDurableTaskEvent'. */
+
+static void
+update_from_durable_task_event (GzochidApplicationStats *stats,
+				gzochid_durable_task_event_type type,
+				GzochidDurableTaskEvent *event)
+{
+  switch (type)
+    {
+    case DURABLE_TASK_ASSIGNED: stats->tasks_assigned++; break;      
+    case DURABLE_TASK_COMPLETED: stats->tasks_completed++; break;
+    case DURABLE_TASK_SUBMITTED: stats->tasks_submitted++; break;
+    case DURABLE_TASK_UNASSIGNED: stats->tasks_unassigned++; break;
+    default: break;
     }
 }
 
@@ -129,6 +148,9 @@ gzochid_stats_update_from_event (GzochidApplicationStats *stats,
   
   if (event_type == GZOCHID_TYPE_DATA_EVENT)
     update_from_data_event (stats, type, GZOCHID_DATA_EVENT (event));
+  else if (event_type == GZOCHID_TYPE_DURABLE_TASK_EVENT)
+    update_from_durable_task_event
+      (stats, type, GZOCHID_DURABLE_TASK_EVENT (event));
   else if (event_type == GZOCHID_TYPE_EVENT)
     update_from_event (stats, type, event);
   else if (event_type == GZOCHID_TYPE_TRANSACTION_EVENT)
