@@ -173,6 +173,8 @@ schedule_and_submit (gzochid_application_state *state,
   GzochidTaskQueue *task_queue = NULL; 
   GzochidTaskClient *taskclient = NULL;
 
+  G_LOCK_DEFINE_STATIC (submit_complete);
+  
   GList *scheduled_tasks = tx_context->scheduled_tasks;
   GList *scheduled_task_oids = tx_context->scheduled_task_oids;
   GList *canceled_task_oids = tx_context->canceled_task_oids;
@@ -187,6 +189,8 @@ schedule_and_submit (gzochid_application_state *state,
 
   if (metaclient != NULL)
     g_object_get (metaclient, "task-client", &taskclient, NULL);
+
+  G_LOCK (submit_complete);
   
   while (scheduled_task_oids != NULL)
     {
@@ -265,6 +269,8 @@ schedule_and_submit (gzochid_application_state *state,
 					    "type", DURABLE_TASK_COMPLETED,
 					    NULL));      
     }
+
+  G_UNLOCK (submit_complete);
 
   /* ...and task cancellations. */
       
