@@ -580,8 +580,7 @@ gzochid_data_protocol_changeset_read (GBytes *data)
     }
   else changes = g_array_new (FALSE, FALSE, sizeof (gzochid_data_change));
   
-  changeset = gzochid_data_changeset_new_with_free_func
-    (app, id, changes, (GDestroyNotify) change_clear);
+  changeset = gzochid_data_changeset_new (app, id, changes);
 
   /* Transfer ownership to the changeset record. */
   

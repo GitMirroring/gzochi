@@ -54,8 +54,19 @@ test_reserve_oids_response ()
 }
 
 static void
+change_clear (gzochid_data_change *change)
+{
+  free (change->store);
+  g_bytes_unref (change->key);
+  
+  if (!change->delete)
+    g_bytes_unref (change->data);
+}
+
+static void
 test_changeset ()
 {
+  gint i = 0;
   GBytes *bytes = NULL, *data = NULL;
   GByteArray *arr = g_byte_array_new ();
 
@@ -104,7 +115,7 @@ test_changeset ()
 
   bytes = g_byte_array_free_to_bytes (arr);
   changeset2 = gzochid_data_protocol_changeset_read (bytes);
-
+  
   g_assert (changeset2 != NULL);
   g_assert_cmpint (changeset2->id, ==, 123);
   
@@ -127,6 +138,9 @@ test_changeset ()
   g_assert (g_bytes_equal (binding_change2a->data, binding_change2b->data));
   
   gzochid_data_changeset_free (changeset1);
+
+  for (; i < changeset2->changes->len; i++)
+    change_clear (&g_array_index (changeset2->changes, gzochid_data_change, i));
   gzochid_data_changeset_free (changeset2);
 
   free (object_change1a->store);
