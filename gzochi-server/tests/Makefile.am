@@ -473,6 +473,7 @@ test_stats_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@ @GOBJECT_CFLAGS@
 test_stats_SOURCES = test-stats.c
 test_stats_LDADD = \
 	$(top_builddir)/src/libgzochid_la-event.o \
+	$(top_builddir)/src/libgzochid_la-event-app.o \
 	$(top_builddir)/src/libgzochid_la-stats.o \
 	@GLIB_LIBS@ @GOBJECT_LIBS@
 
