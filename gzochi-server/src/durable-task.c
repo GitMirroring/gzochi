@@ -982,7 +982,7 @@ task_chain_context_serialization =
   Clean up the artifacts associated with a durable task chain execution 
   context. Specifically: 
   
-  - Remove the bootstrap rescheduler task object and its binding.
+  - Stop the coordinator from running again.
   - Remove any remaining durable task handles from the durable task queue.
   - Remove the durable task queue object.
   - Remove the task context object.
@@ -995,18 +995,18 @@ cleanup_coordinator_task (GzochidApplicationContext *app_context,
   GError *err = NULL;
   gzochid_durable_application_task_handle *task_handle = NULL;
   gzochid_durable_queue *queue = NULL;
-  
-  gzochid_data_remove_object (task_chain_context->bootstrap_ref, &err);
-  
+
+  task_handle = gzochid_data_dereference
+    (task_chain_context->bootstrap_ref, &err);
+
   if (err == NULL)
     {
-      char *binding = create_pending_task_binding
-	(task_chain_context->bootstrap_ref->oid);
+      /* Tell the coordinator to stop repeating. */
       
-      gzochid_data_remove_binding (app_context, binding, &err);
-      free (binding);
+      task_handle->repeats = FALSE;
+      gzochid_data_mark	(app_context, &task_chain_context_serialization,
+			 task_chain_context, &err);
     }
-
   if (err == NULL)
     queue = gzochid_data_dereference_for_update
       (task_chain_context->chain_ref, &err);
@@ -1043,34 +1043,19 @@ cleanup_coordinator_task (GzochidApplicationContext *app_context,
     }
 }
 
-/* Forward declaration of `schedule_coordinator_task', to allow it to be 
-   referenced by `coordinator_worker'. */   
-
-static void
-schedule_coordinator_task (GzochidApplicationContext *,
-			   gzochid_auth_identity *, task_chain_context *);
-
 /* The coordinator worker task implementation. Deserializes the task chain
    context, pops the next task, runs it, and then either reschedules itself (if
    there's more work to do) or cleans up the queue (if there isn't). */
 
 static void
-coordinator_worker (GzochidApplicationContext *app_context,
-		    gzochid_auth_identity *identity, gpointer data)
+task_chain_coordinator_worker (GzochidApplicationContext *app_context,
+			       gzochid_auth_identity *identity, gpointer data)
 {
   GError *err = NULL;
-  guint64 *oid = data;
-  
-  gzochid_data_managed_reference *task_chain_context_ref = NULL;
-  task_chain_context *task_chain_context = NULL;
+  task_chain_context *task_chain_context = data;
   gzochid_durable_queue *queue = NULL;
 
   gzochid_durable_application_task_handle *next_task_handle = NULL;
-  
-  task_chain_context_ref = gzochid_data_create_reference_to_oid
-    (app_context, &task_chain_context_serialization, *oid);
-  
-  task_chain_context = gzochid_data_dereference (task_chain_context_ref, &err);
 
   if (err != NULL)
     {
@@ -1103,6 +1088,7 @@ coordinator_worker (GzochidApplicationContext *app_context,
 
   if (next_task_handle != NULL)
     {
+      gboolean has_next = FALSE;
       gzochid_data_managed_reference *next_task_handle_ref =
 	gzochid_data_create_reference
 	(app_context, &gzochid_durable_application_task_handle_serialization,
@@ -1151,215 +1137,64 @@ coordinator_worker (GzochidApplicationContext *app_context,
 	  free (tx_context->completed_task_oid);
 	  tx_context->completed_task_oid = NULL;
 	}
+
+      /* Remove the task. */
       
-      /* ...so check for it indirectly. If the transaction has been marked for
-	 rollback, that's (probably) okay; the outer transaction execution 
-	 system will handle retrying it or ultimately cleaning it up. */
-      
-      if (!gzochid_transaction_rollback_only ())
+      gzochid_data_remove_object (next_task_handle_ref, &err);
+
+      /* Before rescheduling the coordinator, check to see whether there are
+	 more tasks to process. There's no point in adding empty work to the
+	 scheduling queue. */
+	  
+      if (err == NULL)
+	has_next = gzochid_durable_queue_peek
+	  (queue, &gzochid_durable_application_task_handle_serialization,
+	   &err) != NULL;      
+      if (err == NULL)
 	{
-	  gboolean has_next = FALSE;
+	  if (!has_next)
 
-	  /* Remove the task. */
-	  
-	  gzochid_data_remove_object (next_task_handle_ref, &err);
-
-	  /* Before rescheduling the coordinator, check to see whether there are
-	     more tasks to process. There's no point in adding empty work to the
-	     scheduling queue. */
-	  
-	  if (err == NULL)
-	    has_next = gzochid_durable_queue_peek
-	      (queue, &gzochid_durable_application_task_handle_serialization,
-	       &err) != NULL;
-	  if (err == NULL)
-	    {
-	      if (has_next)
-		schedule_coordinator_task
-		  (app_context, identity, task_chain_context);
-
-	      /* If the queue has no next element, then run the clean up 
-		 process in the current transaction. */
-	      
-	      else
-		{
-		  cleanup_coordinator_task (app_context, task_chain_context);
-
-		  if (tx_context->should_notify)
-
-		    /* Only need to track completions if we're going to be 
-		       sending them to the meta server. */
-    
-		    tx_context->completed_task_oid =
-		      g_memdup (&task_chain_context_ref->oid, sizeof (guint64));
-		}		  
-	    }
-	  else
-	    {
-	      g_debug ("Failed to retrieve next chain task: %s", err->message);
-	      g_error_free (err);
-	    }
+	    /* If the queue has no next element, then run the clean up 
+	       process in the current transaction. */
+	    
+	    cleanup_coordinator_task (app_context, task_chain_context);
+	}
+      else
+	{
+	  g_debug ("Failed to retrieve next chain task: %s", err->message);
+	  g_error_free (err);
 	}
     }
-}
-
-/*
-  The coordinator "catch" task implementation, to be run when the coordinator
-  worker has failed and cannot be retried. 
-
-  Deserializes the task chain context, and then attempts to remove any remaining
-  durable tasks from the queue (without executing them), followed by the queue 
-  and the bootstrap task handle and the task chain context itself.
-*/
-
-static void
-coordinator_catch_worker (GzochidApplicationContext *app_context,
-			  gzochid_auth_identity *identity, gpointer data)
-{
-  guint64 *oid = data;
-  gzochid_data_managed_reference *task_chain_context_ref = NULL;
-  task_chain_context *task_chain_context = NULL;
-  GError *err = NULL;
-
-  task_chain_context_ref = gzochid_data_create_reference_to_oid
-    (app_context, &task_chain_context_serialization, *oid);
-  
-  task_chain_context = gzochid_data_dereference (task_chain_context_ref, &err);
-
-  if (err != NULL)
-    {      
-      g_debug
-	("Failed to load task chain context during cleanup: %s", err->message);
-      g_error_free (err);
-      return;
-    }
-
-  cleanup_coordinator_task (app_context, task_chain_context);
-}
-
-/* Enqueues a new instance of the coordinator task to be submitted to the
-   scheduler with the specified task chain context if/when the current 
-   transaction commits successfully. */
-
-static void
-schedule_coordinator_task (GzochidApplicationContext *app_context,
-			   gzochid_auth_identity *identity,
-			   task_chain_context *chain_context)
-{
-  guint64 *oid = NULL;
-  GError *err = NULL;
-
-  durable_task_transaction_context *tx_context =
-    join_transaction (app_context);
-
-  gzochid_data_managed_reference *chain_context_ref =
-    gzochid_data_create_reference
-    (app_context, &task_chain_context_serialization, chain_context, &err);
-
-  gzochid_application_task *coordinator_main_task = NULL;
-  gzochid_application_task *coordinator_catch_task = NULL;
-
-  gzochid_transactional_application_task_execution *coordinator_execution;
-
-  GzochidTask *task = NULL;
-
-  guint64 tx_timeout_ms = 0;
-  struct timeval tx_timeout;
-  
-  if (err != NULL)
-    {
-      g_debug
-	("Failed to create reference to task chain context: %s", err->message);
-      g_error_free (err);
-      return;
-    }
-
-  oid = g_memdup (&chain_context_ref->oid, sizeof (guint64));
-
-  /* Create the worker, catch, and cleanup tasks for the coordinator... */
-  
-  coordinator_main_task = gzochid_application_task_new
-    (app_context, identity, coordinator_worker, free, oid);
-  coordinator_catch_task = gzochid_application_task_new
-    (app_context, identity, coordinator_catch_worker, free,
-     g_memdup (oid, sizeof (guint64)));
-
-  /* ...and bundle them into an execution to facilitate retry. */
-
-  g_object_get (app_context, "tx-timeout", &tx_timeout_ms, NULL);
-
-  tx_timeout.tv_sec = tx_timeout_ms / 1000;
-  tx_timeout.tv_usec = (tx_timeout_ms % 1000) * 1000;
-  
-  coordinator_execution =
-    gzochid_transactional_application_task_timed_execution_new
-    (coordinator_main_task, coordinator_catch_task, NULL, tx_timeout);
-
-  /* Not necessary to hold a ref to these, as we've transferred them to the
-     execution. */
-
-  gzochid_application_task_unref (coordinator_main_task);
-  gzochid_application_task_unref (coordinator_catch_task);
-  
-  /* Note that the task as constructed below doesn't use the delay offset from
-     the task in the queue that it wraps. Possible avenue of enhancement for the
-     future, if desired. */
-  
-  task = gzochid_task_new
-    (gzochid_application_task_thread_worker,
-     (GDestroyNotify) gzochid_application_task_unref, 
-     gzochid_application_task_new
-     (app_context, gzochid_auth_system_identity (),
-      gzochid_application_resubmitting_transactional_task_worker,
-      (GDestroyNotify) gzochid_transactional_application_task_execution_free,
-      coordinator_execution),
-     (struct timeval) { 0, 0 });
-
-  tx_context->scheduled_tasks = g_list_append 
-    (tx_context->scheduled_tasks, g_object_ref_sink (task));
-
-  /* Track task oids relative to scheduled tasks, similar to what we do when
-     scheduling a durable task handle above. */
-  
-  tx_context->scheduled_task_oids = g_list_append
-    (tx_context->scheduled_task_oids, g_memdup (oid, sizeof (guint64)));
-}
-
-static void
-task_chain_bootstrap_worker (GzochidApplicationContext *app_context,
-			     gzochid_auth_identity *identity, gpointer data)
-{
-  schedule_coordinator_task (app_context, identity, data);
 }
 
 /* Task serialization routines for the durable task chain bootstrap task. */
 
 static void
-serialize_task_chain_bootstrap_worker (GzochidApplicationContext *app_context,
-				       gzochid_application_worker worker,
-				       GByteArray *out)
+serialize_task_chain_coordinator_worker (GzochidApplicationContext *app_context,
+					 gzochid_application_worker worker,
+					 GByteArray *out)
 {
 }
 
 static gzochid_application_worker
-deserialize_task_chain_bootstrap_worker (GzochidApplicationContext *app_context,
-					 GByteArray *in)
+deserialize_task_chain_coordinator_worker
+(GzochidApplicationContext *app_context, GByteArray *in)
 {
-  return task_chain_bootstrap_worker;
+  return task_chain_coordinator_worker;
 }
 
 static gzochid_application_worker_serialization
-task_chain_bootstrap_worker_serialization =
+task_chain_coordinator_worker_serialization =
   {
-    serialize_task_chain_bootstrap_worker,
-    deserialize_task_chain_bootstrap_worker
+    serialize_task_chain_coordinator_worker,
+    deserialize_task_chain_coordinator_worker
   };
 
 gzochid_application_task_serialization
-gzochid_task_chain_bootstrap_task_serialization =
+gzochid_task_chain_coordinator_task_serialization =
   {
     "task-chain",
-    &task_chain_bootstrap_worker_serialization,
+    &task_chain_coordinator_worker_serialization,
     &task_chain_context_serialization
   };
 
@@ -1372,49 +1207,48 @@ gzochid_schedule_durable_task_chain (GzochidApplicationContext *app_context,
   GError *local_err = NULL;
   task_chain_context *chain_context = calloc (1, sizeof (task_chain_context));
 
-  /* Construct and assemble the primordial context components, checking for
-     transaction failure along the way. */
-
-  gzochid_application_task *app_task = gzochid_application_task_new
-    (app_context, identity, task_chain_bootstrap_worker, NULL, chain_context);
+  gzochid_application_task *coordinator_task = NULL;
+  gzochid_periodic_task_handle *task_handle = NULL;
   
-  gzochid_durable_application_task_handle *bootstrap_handle =
-    gzochid_create_durable_application_task_handle
-    (app_task, &gzochid_task_chain_bootstrap_task_serialization,
-     (struct timeval) { 0, 0 }, NULL, &local_err);
-
-  /* Decrease the ref count, as it's been handed off to the task handle. */
-  
-  gzochid_application_task_unref (app_task);
-
-  if (local_err == NULL)
-    chain_context->bootstrap_ref = gzochid_data_create_reference
-      (app_context, &gzochid_durable_application_task_handle_serialization,
-       bootstrap_handle, &local_err);
-
-  if (local_err == NULL)
+  if (local_err != NULL)
     {
-      char *binding = create_pending_task_binding
-	(chain_context->bootstrap_ref->oid);
-      
-      gzochid_data_set_binding_to_oid
-	(app_context, binding, chain_context->bootstrap_ref->oid, &local_err);
-      
-      free (binding);
+      g_debug
+	("Failed to create reference to task chain context: %s",
+	 local_err->message);
+      g_propagate_error (err, local_err);
+      return;
     }
+
+  coordinator_task = gzochid_application_task_new
+    (app_context, identity, task_chain_coordinator_worker, NULL, chain_context);
+  
+  task_handle = gzochid_schedule_periodic_durable_task
+    (app_context, identity, coordinator_task,
+     &gzochid_task_chain_coordinator_task_serialization,
+     (struct timeval) { 0, 0 }, (struct timeval) { 0, 0 }, &local_err);
+
+  gzochid_application_task_unref (coordinator_task);
   
   if (local_err == NULL)
     chain_context->chain_ref = gzochid_data_create_reference
       (app_context, &gzochid_durable_queue_serialization, task_chain,
        &local_err);
+
+  /* Add a ref to the task handle to the chain context itself, to make it easy
+     to manipulate its state (e.g., change the `repeats' flag) in the worker. */
   
+  if (local_err == NULL)
+    chain_context->bootstrap_ref = gzochid_data_create_reference
+      (app_context, &gzochid_durable_application_task_handle_serialization,
+       task_handle, &local_err);
+
   if (local_err != NULL)
     {
+      g_debug
+	("Failed to create reference to task chain task: %s",
+	 local_err->message);
       g_propagate_error (err, local_err);
-      return;
     }
-  
-  schedule_coordinator_task (app_context, identity, chain_context);
 }
 
 void 

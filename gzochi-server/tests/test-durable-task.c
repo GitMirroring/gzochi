@@ -266,6 +266,8 @@ inner_main (void *data, int argc, char *argv[])
   g_mutex_init (&test_worker_mutex);
 
   gzochid_task_initialize_serialization_registry ();
+  gzochid_task_register_serialization
+    (&gzochid_task_chain_coordinator_task_serialization);
   gzochid_task_register_serialization (&string_task_serialization_a);
   gzochid_task_register_serialization (&string_task_serialization_b);
   gzochid_task_register_serialization (&string_task_serialization_c);

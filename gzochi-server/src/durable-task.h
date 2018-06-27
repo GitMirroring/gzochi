@@ -64,7 +64,7 @@ extern gzochid_application_task_serialization
 gzochid_client_received_message_task_serialization;
 
 extern gzochid_application_task_serialization
-gzochid_task_chain_bootstrap_task_serialization;
+gzochid_task_chain_coordinator_task_serialization;
 
 /* Creates and returns a new `gzochid_durable_task_handle' instance representing
    the specified durable application task, with the specified schedule delay and

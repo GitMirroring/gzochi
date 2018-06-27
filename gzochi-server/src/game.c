@@ -296,7 +296,7 @@ initialize_application_task_serializations ()
   gzochid_task_register_serialization
     (&gzochid_channel_operation_task_serialization);
   gzochid_task_register_serialization
-    (&gzochid_task_chain_bootstrap_task_serialization);
+    (&gzochid_task_chain_coordinator_task_serialization);
 }
 
 /* Initialize the application corresponding to the specified 
