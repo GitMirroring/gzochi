@@ -1,9 +1,91 @@
 gzochid NEWS -- history of user-visible changes
-Copyright (C) 2017 Julian Graham
+Copyright (C) 2018 Julian Graham
 See the end of copying conditions.
 
 Send comments, questions, and bug reports to gzochi-devel@nongnu.org
 
+Changes in 0.12 (since 0.11.1):
+
+* Bug fixes
+
+** Application context new / free are not symmetric
+** gzochi:managed-hash-table creates too many objects
+
+* Changes to the distribution
+
+** Texinfo manual for gzochi-metad 
+
+An administrator's guide for gzochi-metad, the gzochi meta server, is now
+available as part of the `gzochi-server' source distribution. It builds
+automatically alongside the existing man pages and the gzochid Texinfo manual.
+
+* Incompatible changes
+
+** Object-efficient implementations of scalable data structures
+
+The scalable data structures `gzochi:managed-vector' and
+`gzochi:managed-hash-table' have been substantially rewritten to reduce the
+number of structural elements they generate, improving transaction throughput
+and reducing the size of transactional changesets.
+
+As a result, the serialized form of these data structures has changed and is
+not compatible with serialized instances created in previous releases. Migrating
+a store created by a previous release is possible, but not automatic; email
+"gzochi-devel@nongnu.org" if you need help.
+
+* Notable changes
+
+** Distributed task assignment via gzochi-metad
+
+The meta server now tracks the node assignments for durable tasks and will
+ensure that any task assigned to a gzochid container node that fails is assigned
+elsewhere to complete. Task cancellations are now correctly routed across the
+cluster in cases when the node requesting the cancellation is not the node to
+which the target task is assigned. gzochid container nodes now use the meta
+server to coordinate the execution of the initialization callback and the
+resubmission of durable tasks on application startup to ensure that these
+processes happen exactly once. Information about task assignments and task
+throughput has been added to the admin web console in both gzochid and
+gzochi-metad.
+
+This implementation completes the set of services necessary to distribute a
+gzochi game application across the cluster without modification, making it
+fault-tolerant and enabling it to scale horizontally and take advantage of new
+hardware as it is added.
+
+** Support for large changesets in the distributed storage engine
+
+Because of some technical limitations in the protocol used for communication
+between the gzochid container and the meta server, it was previously impossible
+to transmit the changeset associated with a transaction to the meta server for
+persistence if the changeset was larger than 64k in size. Large changesets
+should generally be avoided (since they correspond to larger - and thus less
+concurrent - transactions) but they can be convenient for bootstrapping large
+segments of game state - for instance, during a game's `initialize' callback.
+
+The meta protocol now allows a gzochid container to spread the contents of
+a changeset across multiple messages, while still ensuring that it is committed
+atomically and consistently.
+
+** New Scheme API: `gzochi:serialization-reference' and `g:<->'
+
+To make it easier to support cases in which the serialization for an object must
+itself be serialized - such as when an object is stored in a collection type
+like a vector or hash table - a new type has been added to the Scheme API.
+`gzochi:serialization-reference' is a subtype of `gzochi:serialization' that
+holds a serializable reference to a module-qualified function.
+
+The new Scheme syntax `g:<->' expands to the construction of a new
+`gzochi:serialization-reference' record, optionally detecting the module in
+which a serializer or deserializer procedure is defined.
+
+** New Scheme serialization API: `gzochi:make-uniform-vector-serialization'
+
+A new `gzochi:serialization' implementation has been added to make it easier
+to include uniform vector fields on managed objects.
+
+
+
 Changes in 0.11.1 (since 0.11):
 
 * Bug fixes
