@@ -85,8 +85,8 @@ dist_noinst_SCRIPTS = test-gzochi-dump.sh test-gzochi-load.sh \
 
 check_PROGRAMS = $(test_programs) 
 check_LTLIBRARIES = treefile.la
-AM_TESTS_ENVIRONMENT = GUILE_LOAD_PATH='$(top_srcdir)/src/scheme'; \
-	GUILE_LOAD_PATH="${GUILE_LOAD_PATH}:$(top_srcdir)/tests"; \
+AM_TESTS_ENVIRONMENT = \
+	GUILE_LOAD_PATH='$(top_srcdir)/src/scheme:$(top_srcdir)/tests'; \
 	export GUILE_LOAD_PATH;
 TESTS = $(test_programs) test-gzochi-dump.sh test-gzochi-load.sh \
 	test-gzochi-migrate.sh
