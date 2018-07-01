@@ -676,7 +676,7 @@ durable_task_application_worker (GzochidApplicationContext *context,
     (context, identity, handle->task_worker, NULL,
      handle->task_data_reference->obj);
   inner_task->worker (context, identity, inner_task->data);
-  free (inner_task);
+  gzochid_application_task_free (inner_task);
 
   if (gzochid_transaction_rollback_only ())
 
@@ -838,8 +838,14 @@ void gzochid_schedule_durable_task_handle
   
   oid = g_memdup (&durable_task_handle_reference->oid, sizeof (guint64));
 
-  task_handle->binding = create_pending_task_binding
-    (durable_task_handle_reference->oid);
+  if (task_handle->binding == NULL)
+
+    /* Only create a fresh task binding if the task handle doesn't have one set.
+       Repeating tasks that are being rescheduled will already have a 
+       binding. */
+    
+    task_handle->binding = create_pending_task_binding
+      (durable_task_handle_reference->oid);
   
   gzochid_data_set_binding_to_oid 
     (app_context, task_handle->binding, durable_task_handle_reference->oid,
