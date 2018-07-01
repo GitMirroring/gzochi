@@ -18,16 +18,12 @@
 # along with this package.  If not, see <http://www.gnu.org/licenses/>.
 #
 
-AM_CFLAGS = @CFLAGS@ @GLIB_CFLAGS@ \
-	-I ../../../../gzochi-glib-client/src \
-	-Wall -Werror
-
-AM_LDFLAGS = @LDFLAGS@ -L../../../../gzochi-glib-client/src/
+AM_CFLAGS = @CFLAGS@ @GLIB_CFLAGS@ @GZOCHI_GLIB_CFLAGS@ -Wall -Werror
 
 bin_PROGRAMS = abermud
 
 abermud_SOURCES = abermud.c console-curses.c
-abermud_LDADD = @GLIB_LIBS@ -lgzochi-glib
+abermud_LDADD = @GLIB_LIBS@ @GZOCHI_GLIB_LIBS@
 
 noinst_HEADERS = abermud.h console.h
 

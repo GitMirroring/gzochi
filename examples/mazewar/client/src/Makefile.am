@@ -18,12 +18,10 @@
 # along with this package.  If not, see <http://www.gnu.org/licenses/>.
 #
 
-AM_CFLAGS = @CFLAGS@ @GLIB_CFLAGS@ @SDL_CFLAGS@ \
-	-I ../../../../gzochi-glib-client/src \
+AM_CFLAGS = @CFLAGS@ @GLIB_CFLAGS@ @GZOCHI_GLIB_CFLAGS@ @SDL_CFLAGS@ \
 	-Wall -Werror
 
-AM_LDFLAGS = @LDFLAGS@ @GLIB_LIBS@ @SDL_LIBS@ \
-	-L../../../../gzochi-glib-client/src/ -lgzochi-glib
+AM_LDFLAGS = @LDFLAGS@ @GLIB_LIBS@ @GZOCHI_GLIB_LIBS@ @SDL_LIBS@
 
 bin_PROGRAMS = mazewar
 

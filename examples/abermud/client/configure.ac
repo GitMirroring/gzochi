@@ -36,6 +36,13 @@ AC_CHECK_HEADERS([curses.h], [], AC_MSG_ERROR([curses.h is required.]))
 
 PKG_CHECK_MODULES([GLIB], [glib-2.0])
 
+ac_gzochi_glib_cflags='-I$(abs_top_srcdir)/../../../gzochi-glib-client/src'
+AC_SUBST([GZOCHI_GLIB_CFLAGS], [$ac_gzochi_glib_cflags])
+
+ac_gzochi_glib_libs='-L$(abs_top_builddir)/../../../gzochi-glib-client/src/ \
+        -lgzochi-glib'
+AC_SUBST([GZOCHI_GLIB_LIBS], [$ac_gzochi_glib_libs])
+
 AC_CONFIG_FILES([Makefile
                  src/Makefile])
 
