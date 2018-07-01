@@ -39,12 +39,12 @@
 
 static GMutex test_worker_mutex;
 static GCond test_worker_cond;
+static gboolean test_complete;
 
 struct _test_context
 {
   GzochidApplicationContext *app_context;
   gzochid_auth_identity *identity;
-  guint64 handle_oid;
 };
 
 typedef struct _test_context test_context;
@@ -138,6 +138,7 @@ test_string_worker_c (GzochidApplicationContext *context,
   g_string_append (str, "c");
 
   g_mutex_lock (&test_worker_mutex);
+  test_complete = TRUE;
   g_cond_signal (&test_worker_cond);
   g_mutex_unlock (&test_worker_mutex);
 }
@@ -228,7 +229,6 @@ static void
 test_task_chain_simple ()
 {
   test_context context;
-  gboolean submitted = FALSE, done = FALSE;
   GzochidConfiguration *config = create_configuration ();  
   GzochidApplicationContext *app_context =
     gzochid_create_test_application_with_config (config);
@@ -241,14 +241,14 @@ test_task_chain_simple ()
   
   context.app_context = app_context;
   context.identity = identity;
-  context.handle_oid = 0;
 
   g_mutex_lock (&test_worker_mutex);
   
   gzochid_wait_for_start (app_context);
   gzochid_transaction_execute (test_task_chain_inner0, &context);
-  
-  g_cond_wait (&test_worker_cond, &test_worker_mutex);
+
+  while (!test_complete)
+    g_cond_wait (&test_worker_cond, &test_worker_mutex);
   g_mutex_unlock (&test_worker_mutex);
 
   g_assert_cmpstr (test_worker_string->str, ==, "abc");  
