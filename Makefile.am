@@ -18,5 +18,6 @@
 # along with this package.  If not, see <http://www.gnu.org/licenses/>.
 #
 
+AM_DISTCHECK_CONFIGURE_FLAGS = --disable-dependency-tracking
 SUBDIRS = gzochi-common gzochi-server gzochi-glib-client gzochi-guile-client \
 	examples/abermud examples/mazewar examples/tx

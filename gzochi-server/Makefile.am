@@ -19,6 +19,7 @@
 #
 
 ACLOCAL_AMFLAGS = -I m4
+AM_DISTCHECK_CONFIGURE_FLAGS = --disable-dependency-tracking
 
 SUBDIRS = src doc meta tests
 
