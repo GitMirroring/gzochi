@@ -221,6 +221,8 @@ close_application_store (gpointer ptr)
   
   gzochid_lock_table_free (lockable_store->oids_locks);
   gzochid_lock_table_free (lockable_store->names_locks);
+
+  g_hash_table_destroy (lockable_store->changeset_submissions);
   
   free (lockable_store);
 }

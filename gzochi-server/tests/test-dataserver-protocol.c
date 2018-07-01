@@ -148,6 +148,16 @@ gzochi_metad_dataserver_begin_changeset (GzochiMetadDataServer *dataserver,
 				    app, changeset_id)); 
 }
 
+static void
+change_clear (gzochid_data_change *change)
+{
+  free (change->store);
+  g_bytes_unref (change->key);
+  
+  if (!change->delete)
+    g_bytes_unref (change->data);
+}
+
 void
 gzochi_metad_dataserver_process_changeset (GzochiMetadDataServer *dataserver,
 					   guint node_id,
@@ -171,6 +181,9 @@ gzochi_metad_dataserver_process_changeset (GzochiMetadDataServer *dataserver,
 	      ("PROCESS CHANGESET/%s/%s: SET KEY %s -> %s", changeset->app,
 	       change->store, (char *) g_bytes_get_data (change->key, NULL),
 	       (char *) g_bytes_get_data (change->data, NULL)));
+
+
+      change_clear (change);
     }
 }
 

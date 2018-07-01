@@ -373,6 +373,13 @@ test_util_deserialize_sequence ()
 }
 
 static void
+free_key_value_ghfunc (gpointer key, gpointer value, gpointer user_data)
+{
+  free (key);
+  free (value);
+}
+
+static void
 test_util_deserialize_hash_table ()
 {
   GByteArray *in = g_byte_array_new ();
@@ -392,6 +399,8 @@ test_util_deserialize_hash_table ()
   g_assert (g_hash_table_contains (ht, "baz"));
   g_assert_cmpstr (g_hash_table_lookup (ht, "baz"), ==, "qux");
 
+  g_hash_table_foreach (ht, free_key_value_ghfunc, NULL);
+  
   g_hash_table_destroy (ht);
   g_byte_array_unref (in);
 }

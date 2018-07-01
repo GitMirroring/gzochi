@@ -252,7 +252,8 @@ test_task_chain_simple ()
   g_mutex_unlock (&test_worker_mutex);
 
   g_assert_cmpstr (test_worker_string->str, ==, "abc");  
-
+  g_string_free (test_worker_string, TRUE);
+  
   gzochid_auth_identity_unref (identity);
   g_object_unref (app_context);
 
