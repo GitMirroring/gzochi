@@ -429,8 +429,8 @@ construct_instance (GNode *node, gpointer data)
       if (ctor->n_parameters > 0)
 	{
 	  guint i = 0;
-	  GParameter *params = malloc
-	    (sizeof (GParameter) * ctor->n_parameters);
+	  const char *names[ctor->n_parameters];
+	  GValue values[ctor->n_parameters];
 
 	  for (; i < ctor->n_parameters; i++)
 	    {
@@ -438,19 +438,20 @@ construct_instance (GNode *node, gpointer data)
 	      GType ptype = pspec.value_type;
 	      GValue value = G_VALUE_INIT;
 	      GObject *obj = NULL;
-	      
-	      params[i].name = pspec.name;
-	      params[i].value = value;
 
-	      g_value_init (&params[i].value, ptype);
+	      names[i] = pspec.name;
+	      values[i] = value;
+
+	      g_value_init (&values[i], ptype);
 	      
 	      assert (g_hash_table_contains (context->instances, &ptype));
 	      obj = g_hash_table_lookup (context->instances, &ptype);
 	      
-	      g_value_take_object (&params[i].value, obj);
+	      g_value_take_object (&values[i], obj);
 	    }
 	 
-	  inst = g_object_newv (type, ctor->n_parameters, params);
+	  inst = g_object_new_with_properties
+	    (type, ctor->n_parameters, names, values);
 
 	  if (!g_object_is_floating (context))
 	    {
@@ -468,8 +469,6 @@ construct_instance (GNode *node, gpointer data)
 	      context->forsaken_instances = g_list_prepend
 		(context->forsaken_instances, inst);
 	    }
-
-	  free (params);
 	}
       else inst = g_object_new (type, NULL);
 
