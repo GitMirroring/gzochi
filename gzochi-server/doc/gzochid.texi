@@ -1922,12 +1922,11 @@ support the use of the generic @code{gzochi:managed-serializable}
 type that encapsulates the serialization information for unmanaged
 types.
 
-@deffn {Scheme Procedure} gzochi:make-managed-serializable value serializer-callback deserializer-callback
+@deffn {Scheme Procedure} gzochi:make-managed-serializable value #:key serialization
 Constructs a new @code{gzochi:managed-serializable} object with the 
-specified value. The @var{serializer-callback} and 
-@var{deserializer-callback} arguments must be @code{gzochi:callback}
-instances specifying procedures to be used or serialization and
-deserialization, respectively. 
+specified value. The keyword argument @var{#:serialization} gives
+a @code{gzochi:serialization-reference} record used for serializing
+and deserializing the value. 
 @end deffn
 
 @deffn {Scheme Procedure} gzochi:managed-serializable? obj
@@ -2024,16 +2023,16 @@ Returns the value associated with @var{key} in the the managed hash
 table @var{hashtable} or @var{default} if none is found.
 @end deffn
 
-@deffn {Scheme Procedure} gzochi:managed-hashtable-set! hashtable key obj #:key key-serializer key-deserializer value-serializer value-deserializer
+@deffn {Scheme Procedure} gzochi:managed-hashtable-set! hashtable key obj #:key key-serialization value-serialization
 Associates the key @var{key} wth the value @var{obj} in the managed
 hash table @var{hashtable}, and returns an unspecified value.
 
-If @var{key} is not a managed record, the keyword arguments 
-@var{#:key-serializer} and @var{#:key-deserializer} must be given 
-(in the form of @code{gzochi:callback} records), and a managed 
+If @var{key} is not a managed record, the keyword argument
+@var{#:key-serialization} must be given (in the form of a
+@code{gzochi:serialization-reference} record), and a managed 
 serializable wrapper will be generated to hold @var{key}. Likewise,
-if @var{obj} is not a managed record, @var{#:value-serializer} and
-@var{#:value-deserializer} must be provided.
+if @var{obj} is not a managed record, @var{#:value-serialization}
+must be provided.
 @end deffn
 
 @deffn {Scheme Procedure} gzochi:managed-hashtable-delete! hashtable key
@@ -2046,19 +2045,19 @@ Returns @code{#t} if the managed hash table @var{hashtable} contains
 an association for the key @var{key}, @code{#f} otherwise.
 @end deffn
 
-@deffn {Scheme Procedure} gzochi:managed-hashtable-update! hashtable key proc default #:key key-serializer key-deserializer value-serializer value-deserializer
+@deffn {Scheme Procedure} gzochi:managed-hashtable-update! hashtable key proc default #:key key-serialization value-serialization
+
 Associates with @var{key} in the managed hash table @var{hashtable}
 the result of calling @var{proc}, which must be a procedure that 
 takes one argument, on the value currently associated with @var{key}
 in @var{hashtable}---or on @var{default} if no such association 
 exists.
 
-If @var{key} is not a managed record, the keyword arguments 
-@var{#:key-serializer} and @var{#:key-deserializer} must be given. 
-If @var{proc} returns something that is not a managed record---or if
-@var{default} becomes the value of the association---then 
-@var{#:value-serializer} and @var{#:value-deserializer} must be
-provided.
+If @var{key} is not a managed record, the keyword argument 
+@var{#:key-serialization} must be given. If @var{proc} returns
+something that is not a managed record---or if @var{default}
+becomes the value of the association---then
+@var{#:value-serialization} must be provided.
 @end deffn
 
 @deffn {Scheme Procedure} gzochi:managed-hashtable-clear! hashtable
@@ -2103,13 +2102,13 @@ otherwise.
 Return a newly allocated list composed of the contents of @var{seq}.
 @end deffn
 
-@deffn {Scheme Procedure} gzochi:managed-sequence-add! seq obj #:key serializer deserializer
+@deffn {Scheme Procedure} gzochi:managed-sequence-add! seq obj #:key serialization
 Appends @var{obj} to the end of @var{seq}. The value returned by 
 @code{gzochi:managed-sequence-add!} is unspecified. If @var{obj} is
-not a managed record, the keyword arguments @var{#:serializer} and 
-@var{#:deserializer} must be given (in the form of 
-@code{gzochi:callback} records), and a managed serializable wrapper
-will be generated to hold @var{obj}.
+not a managed record, the keyword argument @var{#:serialization} 
+must be given (in the form of @code{gzochi:serialization-reference}
+record), and a managed serializable wrapper will be generated to
+hold @var{obj}.
 @end deffn
 
 @deffn {Scheme Procedure} gzochi:managed-sequence-contains? seq obj [pred]
@@ -2153,31 +2152,31 @@ These procedures return the final set of seed values returned by
 @var{fold-fn} as the values of the fold.
 @end deffn
 
-@deffn {Scheme Procedure} gzochi:managed-sequence-insert! seq i obj #:key serializer deserializer
+@deffn {Scheme Procedure} gzochi:managed-sequence-insert! seq i obj #:key serialization
 Inserts @var{obj} into @var{seq} at position @var{i}, which must be 
 between zero and the nunber of elements currently in the sequence,
 inclusive. The positions of all elements that come after @var{i} are
 increased by one. The value returned by 
 @code{gzochi:managed-sequence-insert!} is unspecified. If @var{obj} 
-is not a managed record, the keyword arguments @var{#:serializer} 
-and @var{#:deserializer} must be given (in the form of 
-@code{gzochi:callback} records), and a managed serializable wrapper 
-will be generated to hold @var{obj}.
+is not a managed record, the keyword argument @var{#:serialization} 
+must be given (in the form of a
+@code{gzochi:serialization-reference} record), and a managed
+serializable wrapper will be generated to hold @var{obj}.
 @end deffn
 
 @deffn {Scheme Procedure} gzochi:managed-sequence-ref seq i
 Returns the element at position @var{i} in @var{seq}.
 @end deffn
 
-@deffn {Scheme Procedure} gzochi:managed-sequence-set! seq i obj #:key serializer deserializer
+@deffn {Scheme Procedure} gzochi:managed-sequence-set! seq i obj #:key serialization
 Replaces the element in @var{seq} at position @var{i}, which must be
 between zero and the number of elements currently in the sequence, 
 with @var{obj}. The value returned by 
 @code{gzochi:managed-sequence-set!} is unspecified. If @var{obj} 
-is not a managed record, the keyword arguments @var{#:serializer} 
-and @var{#:deserializer} must be given (in the form of 
-@code{gzochi:callback} records), and a managed serializable wrapper 
-will be generated to hold @var{obj}.
+is not a managed record, the keyword argument @var{#:serialization} 
+must be given (in the form of a
+@code{gzochi:serialization-reference} record), and a managed
+serializable wrapper will be generated to hold @var{obj}.
 @end deffn
 
 @deffn {Scheme Procedure} gzochi:managed-sequence-size seq
