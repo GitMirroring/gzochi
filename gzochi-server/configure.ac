@@ -44,7 +44,7 @@ PKG_CHECK_MODULES([GMODULE], [gmodule-2.0])
 PKG_CHECK_MODULES([MICROHTTPD], [libmicrohttpd])
 PKG_CHECK_MODULES([ZLIB], [zlib])
 
-AC_ARG_ENABLE([KERBEROS], 
+AC_ARG_ENABLE([kerberos],
   [AS_HELP_STRING([--enable-kerberos], [use Kerberos v5])],
   [ if test "$enableval" != "no"; then 
       AC_KERBEROS_V5([yes]) 
