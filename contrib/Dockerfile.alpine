@@ -1,0 +1,38 @@
+# Dockerfile for an Alpine Linux-based binary installation of gzochi
+#
+# Also available on Docker Hub under:
+# https://hub.docker.com/r/juliangraham/gzochi/
+
+FROM alpine:3.6
+MAINTAINER Julian Graham "joolean@undecidable.net"
+
+WORKDIR /tmp
+
+# Note the explicit settings for `KRB_CFLAGS' and `KRB_LIBS' below, as well as
+# the use of `--disable-KERBEROS'. These quirks serve to work around an issue
+# related to finding and configuring Kerberos development libraries on certain
+# platforms (like Alpine). See https://savannah.nongnu.org/bugs/index.php?56089.
+
+RUN apk add --no-cache build-base ca-certificates db db-dev glib glib-dev \
+		guile guile-dev krb5 krb5-dev libmicrohttpd libmicrohttpd-dev \
+		make ncurses ncurses-dev sdl sdl-dev tar texinfo wget zlib \
+		zlib-dev && \
+	wget \
+		http://download.savannah.nongnu.org/releases/gzochi/gzochi-0.12.tar.gz && \
+	tar -zxvf gzochi-0.12.tar.gz && \
+	cd gzochi-0.12 && \
+	KRB5_CFLAGS="-I/usr/include" KRB5_LIBS="-lkrb5 -k5crypto -lcom_err" \
+		./configure --disable-KERBEROS && \
+	make && \
+	make install && \
+	apk del --purge build-base ca-certificates db-dev glib-dev guile-dev \
+		krb5-dev libmicrohttpd-dev make ncurses-dev sdl-dev tar \
+		texinfo wget zlib-dev && \
+	rm -rf /tmp/gzochi-0.12.tar.gz /tmp/gzochi-0.12 && \
+	mkdir -p /usr/local/share/gzochid/deploy
+
+WORKDIR /
+
+ENV GUILE_LOAD_PATH=/usr/local/share/guile/site/2.0/
+EXPOSE 8000 8001 8800 9001 37146
+CMD ["gzochid"]
