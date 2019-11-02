@@ -1,5 +1,5 @@
 /* test-session.c: Test routines for session.c in gzochid.
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -369,8 +369,6 @@ stub_application_store (gzochid_application_store *app_store)
   app_store->iface->close_store (app_store->names);
   app_store->iface->close_context (app_store->storage_context);
 
-  gzochid_oid_allocation_strategy_free (app_store->oid_strategy);
-
   app_store->iface = &gzochid_storage_engine_interface_mem;
   app_store->storage_context = app_store->iface->initialize ("/tmp");
   app_store->oids = app_store->iface->open
@@ -379,6 +377,12 @@ stub_application_store (gzochid_application_store *app_store)
     (app_store->storage_context, "names", 0);
   app_store->oid_strategy = gzochid_storage_oid_strategy_new
     (app_store->iface, "/tmp");
+}
+
+static void
+unstub_application_store (gzochid_application_store *app_store)
+{
+  gzochid_oid_allocation_strategy_free (app_store->oid_strategy);
 }
 
 static void
@@ -417,6 +421,7 @@ test_metaclient_forward_disconnect (metaclient_fixture *fixture,
   /* Tear everything down. */
   
   gzochid_client_session_free (session);
+  unstub_application_store (app_store);
   gzochid_auth_identity_unref (identity);
   g_object_unref (context);
 }
@@ -459,6 +464,7 @@ test_metaclient_forward_message (metaclient_fixture *fixture,
   /* Tear everything down. */
 
   gzochid_client_session_free (session);
+  unstub_application_store (app_store);
   gzochid_auth_identity_unref (identity);
 
   g_object_unref (context);

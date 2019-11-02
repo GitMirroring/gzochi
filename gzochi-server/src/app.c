@@ -1,5 +1,5 @@
 /* app.c: Application context routines for gzochid
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -86,8 +86,11 @@ struct _GzochidApplicationContext
   
   GzochidStorageEngineContainer *storage_engine_container;
 
-  gzochid_application_store *store; /* The application store. */
+  /* The oid strategy to use with the application store. */
+  
+  gzochid_oid_allocation_strategy *oid_strategy; 
 
+  gzochid_application_store *store; /* The application store. */
   gzochid_application_state *state; /* The application state struct. */
   GzochidTaskQueue *task_queue; /* The global task scheduling queue. */
   guint64 tx_timeout_ms; /* The default transaction timeout. */
@@ -167,7 +170,6 @@ initialize_data (GzochidApplicationContext *app_context)
   char *data_dir = NULL, *work_dir = NULL;
   GHashTable *config = gzochid_configuration_extract_group
     (app_context->configuration, "game");
-  gzochid_oid_allocation_strategy *oid_strategy = NULL;  
   gzochid_storage_engine *storage_engine = NULL;
   gzochid_storage_engine_interface *iface = NULL;
   
@@ -222,16 +224,17 @@ initialize_data (GzochidApplicationContext *app_context)
       
       g_object_get (metaclient, "data-client", &dataclient, NULL);
 
-      oid_strategy = gzochid_dataclient_oid_strategy_new
+      app_context->oid_strategy = gzochid_dataclient_oid_strategy_new
 	(dataclient, app_context->descriptor->name);
 
       g_object_unref (dataclient);
       g_object_unref (metaclient);
     }
-  else oid_strategy = gzochid_storage_oid_strategy_new (iface, data_dir);
+  else app_context->oid_strategy =
+	 gzochid_storage_oid_strategy_new (iface, data_dir);
 
   app_context->store = gzochid_application_store_open
-    (iface, data_dir, oid_strategy);
+    (iface, data_dir, app_context->oid_strategy);
   
   if (iface == &gzochid_storage_engine_interface_dataclient)
     {
@@ -575,6 +578,7 @@ gzochid_application_context_finalize (GObject *gobject)
   GzochidApplicationContext *app_context =
     GZOCHID_APPLICATION_CONTEXT (gobject);
 
+  gzochid_oid_allocation_strategy_free (app_context->oid_strategy);
   gzochid_application_session_map_free (app_context->session_map);
   gzochid_application_state_free (app_context->state);
   
