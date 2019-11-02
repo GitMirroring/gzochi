@@ -560,6 +560,7 @@ gzochid_application_context_dispose (GObject *gobject)
     GZOCHID_APPLICATION_CONTEXT (gobject);
 
   g_object_unref (app_context->configuration);
+  g_object_unref (app_context->descriptor);
   g_object_unref (app_context->metaclient_container);
   g_object_unref (app_context->auth_plugin_registry);
   g_object_unref (app_context->storage_engine_container);

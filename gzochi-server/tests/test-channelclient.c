@@ -1,5 +1,5 @@
 /* test-channelclient.c: Tests for channelclient.c in gzochid.
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -179,6 +179,8 @@ game_server_finalize (GObject *obj)
   GzochidGameServer *self = GZOCHID_GAME_SERVER (obj);
 
   g_hash_table_destroy (self->applications);
+
+  G_OBJECT_CLASS (gzochid_game_server_parent_class)->finalize (obj);  
 }
 
 static void

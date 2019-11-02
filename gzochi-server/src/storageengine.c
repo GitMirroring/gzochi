@@ -1,5 +1,5 @@
 /* storageengine.c: Storage engine bootstrapping routines for gzochid.
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -152,6 +152,7 @@ storage_engine_container_dispose (GObject *obj)
     GZOCHID_STORAGE_ENGINE_CONTAINER (obj);
 
   g_object_unref (container->configuration);
+  g_object_unref (container->metaclient_container);
 
   G_OBJECT_CLASS (gzochid_storage_engine_container_parent_class)->dispose (obj);
 }
