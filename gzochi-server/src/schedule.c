@@ -299,8 +299,9 @@ gzochid_task_queue_finalize (GObject *gobject)
 	(gzochid_seq_hash_table_lookup (queue->queue, task_key));
       gzochid_seq_hash_table_remove (queue->queue, task_key);
     }
-  
+
   gzochid_seq_hash_table_free (queue->queue);
+  gzochid_thread_pool_free (queue->pool, TRUE, TRUE);
   
   G_OBJECT_CLASS (gzochid_task_queue_parent_class)->finalize (gobject);  
 }
