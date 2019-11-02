@@ -285,7 +285,8 @@ initialize_load_paths (GzochidApplicationContext *app_context)
   assert (app_context->descriptor->deployment_root != NULL);
   
   app_context->load_paths = g_list_prepend 
-    (g_list_copy (app_context->descriptor->load_paths),
+    (g_list_copy_deep
+     (app_context->descriptor->load_paths, (GCopyFunc) strdup, NULL),
      strdup (app_context->descriptor->deployment_root));
   
   G_LOCK (load_path);
@@ -578,6 +579,8 @@ gzochid_application_context_finalize (GObject *gobject)
   GzochidApplicationContext *app_context =
     GZOCHID_APPLICATION_CONTEXT (gobject);
 
+  gzochid_auth_identity_cache_destroy (app_context->identity_cache);
+  g_list_free_full (app_context->load_paths, free);
   gzochid_oid_allocation_strategy_free (app_context->oid_strategy);
   gzochid_application_session_map_free (app_context->session_map);
   gzochid_application_state_free (app_context->state);
