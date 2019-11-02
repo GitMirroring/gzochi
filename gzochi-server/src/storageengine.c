@@ -158,6 +158,19 @@ storage_engine_container_dispose (GObject *obj)
 }
 
 static void
+storage_engine_container_finalize (GObject *obj)
+{
+  GzochidStorageEngineContainer *container =
+    GZOCHID_STORAGE_ENGINE_CONTAINER (obj);
+
+  if (container->storage_engine != NULL)
+    free (container->storage_engine);
+
+  G_OBJECT_CLASS (gzochid_storage_engine_container_parent_class)
+    ->finalize (obj);
+}
+
+static void
 storage_engine_container_get_property (GObject *obj, guint property_id,
 				       GValue *value, GParamSpec *pspec)
 {
@@ -207,6 +220,7 @@ gzochid_storage_engine_container_class_init
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
 
   object_class->dispose = storage_engine_container_dispose;
+  object_class->finalize = storage_engine_container_finalize;
   object_class->get_property = storage_engine_container_get_property;
   object_class->set_property = storage_engine_container_set_property;
 
