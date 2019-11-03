@@ -1,5 +1,5 @@
 /* bdb.c: Database storage routines for gzochid (Berkeley DB)
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -158,8 +158,8 @@ open (gzochid_storage_context *context, char *path, unsigned int flags)
 
   char *filename = malloc (sizeof (char) * (pathlen + 4));
 
-  filename = strncpy (filename, path, pathlen + 1);
-  filename = strncat (filename, ".db", 3);
+  memcpy (filename, path, pathlen);
+  memcpy (filename + pathlen, ".db", 3);
   
   assert (db_create (&db, db_env, 0) == 0);
   db_flags = DB_THREAD;

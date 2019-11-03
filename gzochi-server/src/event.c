@@ -1,5 +1,5 @@
 /* event.c: Application event bus implementation for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -46,7 +46,8 @@ typedef struct _GzochidEventPrivate GzochidEventPrivate;
 
 /* Boilerplate setup for the base event object. */
 
-G_DEFINE_TYPE (GzochidEvent, gzochid_event, G_TYPE_INITIALLY_UNOWNED);
+G_DEFINE_TYPE_WITH_CODE (GzochidEvent, gzochid_event, G_TYPE_INITIALLY_UNOWNED,
+			 G_ADD_PRIVATE (GzochidEvent));
 
 enum gzochid_event_properties
   {
@@ -61,8 +62,8 @@ static void
 gzochid_event_get_property (GObject *object, guint property_id,
 			    GValue *value, GParamSpec *pspec)
 {
-  GzochidEventPrivate *event = G_TYPE_INSTANCE_GET_PRIVATE
-    (object, GZOCHID_TYPE_EVENT, GzochidEventPrivate);
+  GzochidEventPrivate *event = gzochid_event_get_instance_private
+    (GZOCHID_EVENT (object));
 
   switch (property_id)
     {
@@ -84,8 +85,8 @@ static void
 gzochid_event_set_property (GObject *object, guint property_id,
 			    const GValue *value, GParamSpec *pspec)
 {
-  GzochidEventPrivate *event = G_TYPE_INSTANCE_GET_PRIVATE
-    (object, GZOCHID_TYPE_EVENT, GzochidEventPrivate);
+  GzochidEventPrivate *event = gzochid_event_get_instance_private
+    (GZOCHID_EVENT (object));
 
   switch (property_id)
     {
@@ -126,14 +127,12 @@ gzochid_event_class_init (GzochidEventClass *klass)
 
   g_object_class_install_properties
     (object_class, N_EVENT_PROPERTIES, event_properties);
-  g_type_class_add_private (klass, sizeof (GzochidEventPrivate));
 }
 
 static void
 gzochid_event_init (GzochidEvent *self)
 {
-  GzochidEventPrivate *priv = G_TYPE_INSTANCE_GET_PRIVATE
-    (self, GZOCHID_TYPE_EVENT, GzochidEventPrivate);
+  GzochidEventPrivate *priv = gzochid_event_get_instance_private (self);
   
   /* Initialize the event timestamp to the current time; in most cases, this 
      won't need to be overridden by clients. */     

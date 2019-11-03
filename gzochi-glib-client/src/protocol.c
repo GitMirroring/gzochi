@@ -48,7 +48,7 @@ send_fully (int sock, unsigned char *data, int len)
       FD_ZERO (&wfds);
       FD_SET (sock, &wfds);
       
-      if (select (sock + 1, NULL, &wfds, &wfds, NULL) < 0)
+      if (select (sock + 1, NULL, &wfds, NULL, NULL) < 0)
 	return -1;
 
       bytes_sent = send

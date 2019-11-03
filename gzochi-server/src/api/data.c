@@ -1,5 +1,5 @@
 /* data.c: Primitive functions for user-facing gzochi data management API
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -97,9 +97,9 @@ static char *prefix_name (char *name)
 {
   int name_len = strlen (name);
   char *prefixed_name = malloc (sizeof (char) * (name_len + 3));
-  
-  prefixed_name = strncpy (prefixed_name, "o.", 3);
-  prefixed_name = strncat (prefixed_name, name, name_len);
+
+  memcpy (prefixed_name, "o.", 3);
+  memcpy (prefixed_name + 2, name, name_len + 1);
 
   return prefixed_name;
 }
