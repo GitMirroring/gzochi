@@ -58,7 +58,7 @@ gzochid and gzochi-metad require the following external packages:
     BDB is used for data persistence. It is available from
     http://www.oracle.com/technetwork/products/berkeleydb/downloads/ .
     
-  - GNU GLib and GObject, at least version 2.44
+  - GNU GLib and GObject, at least version 2.54
 
     GLib is used throughout gzochid / gzochi-metad for its general-purpose
     utility functions and data structures. The GObject library is used for
