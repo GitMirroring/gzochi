@@ -159,7 +159,7 @@ open (gzochid_storage_context *context, char *path, unsigned int flags)
   char *filename = malloc (sizeof (char) * (pathlen + 4));
 
   memcpy (filename, path, pathlen);
-  memcpy (filename + pathlen, ".db", 3);
+  memcpy (filename + pathlen, ".db", 4);
   
   assert (db_create (&db, db_env, 0) == 0);
   db_flags = DB_THREAD;
@@ -178,6 +178,10 @@ open (gzochid_storage_context *context, char *path, unsigned int flags)
       g_warning
 	("Unable to open BDB database in %s: %s", filename, db_strerror (ret));
       dbopen_tx->abort (dbopen_tx);
+
+      free (filename);
+      free (store);
+
       return NULL;
     }
   dbopen_tx->commit (dbopen_tx, 0);
