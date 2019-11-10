@@ -25,7 +25,6 @@
 #include "app.h"
 #include "app-task.h"
 #include "auth_int.h"
-#include "context.h"
 #include "event.h"
 #include "game.h"
 #include "gzochid-auth.h"

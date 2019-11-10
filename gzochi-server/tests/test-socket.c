@@ -27,7 +27,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include "context.h"
 #include "log.h"
 #include "protocol.h"
 #include "socket.h"

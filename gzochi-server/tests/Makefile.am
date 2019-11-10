@@ -39,7 +39,6 @@ test_programs = \
 	test-descriptor \
 	test-durable-task \
 	test-event \
-	test-fsm \
 	test-game-protocol \
 	test-httpd \
 	test-itree \
@@ -266,11 +265,6 @@ test_event_SOURCES = test-event.c
 test_event_LDADD = $(top_builddir)/src/libgzochid_la-event.o \
 	$(top_builddir)/src/libgzochid_la-tx.o \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GOBJECT_LIBS@
-
-test_fsm_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
-test_fsm_SOURCES = test-fsm.c
-test_fsm_LDADD = $(top_builddir)/src/libgzochid_la-fsm.o \
-	@GLIB_LIBS@
 
 test_game_protocol_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
 test_game_protocol_SOURCES = test-game-protocol.c

@@ -25,7 +25,6 @@
 #include "../app.h"
 #include "../app-factory.h"
 #include "../channel.h"
-#include "../context.h"
 #include "../descriptor.h"
 #include "../guile.h"
 #include "../gzochid-auth.h"
