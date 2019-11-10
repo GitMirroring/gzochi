@@ -1,5 +1,5 @@
 /* debug.c: Remote debugging module for gzochid
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -15,17 +15,36 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <glib.h>
+#include <glib-object.h>
 #include <libguile.h>
 #include <stddef.h>
 #include <stdlib.h>
 
-#include "admin.h"
-#include "context.h"
 #include "debug.h"
-#include "fsm.h"
 #include "guile.h"
 
 static SCM scm_run_repl_server;
+static SCM scm_stop_repl_server;
+
+struct _GzochidDebugServer
+{
+  GObject parent_instance;
+
+  GThread *thread;
+};
+
+G_DEFINE_TYPE (GzochidDebugServer, gzochid_debug_server, G_TYPE_OBJECT);
+
+static void
+gzochid_debug_server_class_init (GzochidDebugServerClass *klass)
+{
+}
+
+static void
+gzochid_debug_server_init (GzochidDebugServer *obj)
+{
+}
 
 static void *
 initialize_guile (void *data)
@@ -33,91 +52,69 @@ initialize_guile (void *data)
   SCM gzochi_private_debug = scm_c_resolve_module ("gzochi private debug");
   SCM run_repl_server_var = scm_c_module_lookup 
     (gzochi_private_debug, "gzochi:run-repl-server");
+  SCM stop_repl_server_var = scm_c_module_lookup 
+    (gzochi_private_debug, "gzochi:stop-repl-server");
   
   scm_run_repl_server = scm_variable_ref (run_repl_server_var);
   scm_gc_protect_object (scm_run_repl_server);
 
+  scm_stop_repl_server = scm_variable_ref (stop_repl_server_var);
+  scm_gc_protect_object (scm_stop_repl_server);
+
   return NULL;
-}
-
-static void 
-initialize (int from_state, int to_state, gpointer user_data)
-{
-  gzochid_context *context = user_data;
-
-  scm_with_guile (initialize_guile, NULL);
-  gzochid_fsm_to_state (context->fsm, GZOCHID_DEBUG_STATE_RUNNING);
 }
 
 static void *
 run_repl_server (void *data)
 {
-  gzochid_debug_context *context = data;
+  guint *port = data;
+  SCM scm_port = scm_from_int (*port);
 
-  SCM port = scm_from_int (context->port);
-
+  free (port);
+  
   gzochid_guile_invoke 
     (scm_run_repl_server, 
-     scm_list_2 (scm_from_locale_keyword ("port"), port), 
+     scm_list_2 (scm_from_locale_keyword ("port"), scm_port), 
      SCM_BOOL_F);
 
   return NULL;
 }
 
 static gpointer
-run_async (gpointer data)
+run (gpointer data)
 {
   return scm_with_guile (run_repl_server, data);
 }
 
-static void 
-run (int from_state, int to_state, gpointer user_data)
+void
+gzochid_debug_server_start (GzochidDebugServer *debug_server, guint port,
+			    GError **err)
 {
-  gzochid_context *context = user_data;
-  gzochid_debug_context *debug_context = (gzochid_debug_context *) context;
+  guint *port_ptr = malloc (sizeof (guint));
 
-  g_message ("Debug server listening on port %d", debug_context->port);
-  g_thread_new ("repl-server", run_async, user_data);
-}
-
-static void 
-stop (int from_state, int to_state, gpointer user_data)
-{
-}
-
-gzochid_debug_context *
-gzochid_debug_context_new (void)
-{
-  return calloc (1, sizeof (gzochid_debug_context));
-}
-
-void 
-gzochid_debug_context_free (gzochid_debug_context *context)
-{
-  gzochid_context_free ((gzochid_context *) context);
-}
-
-void 
-gzochid_debug_context_init (gzochid_debug_context *context, 
-			    gzochid_context *parent, int port)
-{
-  gzochid_fsm *fsm = gzochid_fsm_new
-    ("debug", GZOCHID_DEBUG_STATE_INITIALIZING, "INITIALIZING");
+  *port_ptr = port;
   
-  gzochid_fsm_add_state (fsm, GZOCHID_DEBUG_STATE_RUNNING, "RUNNING");
-  gzochid_fsm_add_state (fsm, GZOCHID_DEBUG_STATE_STOPPED, "STOPPED");
-  
-  gzochid_fsm_add_transition
-    (fsm, GZOCHID_DEBUG_STATE_INITIALIZING, GZOCHID_DEBUG_STATE_RUNNING);
-  gzochid_fsm_add_transition
-    (fsm, GZOCHID_DEBUG_STATE_RUNNING, GZOCHID_DEBUG_STATE_STOPPED);
+  scm_with_guile (initialize_guile, NULL);
+  debug_server->thread = g_thread_new ("repl-server", run, port_ptr);
+  g_message ("Debug server listening on port %d", port);
+}
 
-  gzochid_fsm_on_enter
-    (fsm, GZOCHID_DEBUG_STATE_INITIALIZING, initialize, context);
-  gzochid_fsm_on_enter (fsm, GZOCHID_DEBUG_STATE_RUNNING, run, context);
-  gzochid_fsm_on_enter (fsm, GZOCHID_DEBUG_STATE_STOPPED, stop, context);
+static void *
+stop_repl_server (void *data)
+{
+  g_message ("Shutting down debug server");
+  gzochid_guile_invoke (scm_stop_repl_server, SCM_EOL, SCM_BOOL_F);
 
-  context->port = port;
+  return NULL;
+}
 
-  gzochid_context_init ((gzochid_context *) context, parent, fsm);  
+void
+gzochid_debug_server_stop (GzochidDebugServer *debug_server)
+{
+  if (debug_server->thread != NULL)
+    {
+      scm_with_guile (stop_repl_server, NULL);
+      g_thread_join (debug_server->thread);
+      debug_server->thread = NULL;
+    }
 }

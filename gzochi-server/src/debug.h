@@ -1,5 +1,5 @@
 /* debug.h: Prototypes and declarations for debug.c
- * Copyright (C) 2012 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -18,24 +18,42 @@
 #ifndef GZOCHID_DEBUG_H
 #define GZOCHID_DEBUG_H
 
-#include "context.h"
+#include <glib.h>
+#include <glib-object.h>
 
-enum gzochid_debug_state
-  {
-    GZOCHID_DEBUG_STATE_INITIALIZING,
-    GZOCHID_DEBUG_STATE_RUNNING,
-    GZOCHID_DEBUG_STATE_STOPPED
+/* The core embedded debugging server type definitions. */
+
+#define GZOCHID_TYPE_DEBUG_SERVER gzochid_debug_server_get_type ()
+
+G_DECLARE_FINAL_TYPE (GzochidDebugServer, gzochid_debug_server, GZOCHID,
+		      DEBUG_SERVER, GObject);
+
+enum GzochidDebugServerError
+  { 
+    GZOCHID_DEBUG_SERVER_ERROR_FAILED /* Generic debugging server failure. */
   };
 
-typedef struct _gzochid_debug_context
-{
-  gzochid_context base;
-  int port;
-} gzochid_debug_context;
+/*
+  The error domain for debugging server-related errors. Error codes for errors
+  in this domain will be values from the `GzochidDebugServerError' enum 
+  above.
+*/
 
-gzochid_debug_context *gzochid_debug_context_new (void);
-void gzochid_debug_context_free (gzochid_debug_context *);
-void gzochid_debug_context_init
-(gzochid_debug_context *, gzochid_context *, int);
+#define GZOCHID_DEBUG_SERVER_ERROR gzochid_debug_server_error_quark ()
+
+/*
+  Starts the debugging server listening on the specified port. A thread 
+  (managed by the server) will be launched to accept connections and respond to
+  commands. A port number of `0' may specified to direct the server to listen 
+  on an arbitrary available port.
+*/
+
+void gzochid_debug_server_start (GzochidDebugServer *, guint, GError **);
+
+/* Stops the specified debugging server. */
+
+void gzochid_debug_server_stop (GzochidDebugServer *);
+
+GQuark gzochid_debug_server_error_quark ();
 
 #endif /* GZOCHID_DEBUG_H */
