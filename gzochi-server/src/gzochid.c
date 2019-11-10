@@ -19,6 +19,9 @@
 #include <getopt.h>
 #include <glib.h>
 #include <glib-object.h>
+#ifndef WIN32
+#include <glib-unix.h>
+#endif /* WIN32 */
 #include <locale.h>
 #include <libintl.h>
 #include <libguile.h>
@@ -230,6 +233,26 @@ License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>\n\
 This is free software: you are free to change and redistribute it.\n\
 There is NO WARRANTY, to the extent permitted by law.\n"),
 	  "2017");
+}
+
+static gboolean
+sigterm_handler (gpointer user_data)
+{
+  GzochidRootContext *root_context = user_data;
+
+  g_main_loop_quit (root_context->socket_server->main_loop);  
+  return TRUE;
+}
+
+static void
+initialize_signal_handlers (GzochidRootContext *root_context)
+{
+#ifndef WIN32
+  GSource *sigterm_source = g_unix_signal_source_new (SIGTERM);
+
+  g_source_set_callback (sigterm_source, sigterm_handler, root_context, NULL);
+  g_source_attach (sigterm_source, root_context->socket_server->main_context);
+#endif /* WIN32 */
 }
 
 /* Set the logging threshold. */
@@ -455,6 +478,7 @@ main (int argc, char *argv[])
   initialize_debugging (root_context->debug_server, key_file);
   initialize_game_server (root_context->game_server);
   initialize_metaclient (root_context->metaclient_container);
+  initialize_signal_handlers (root_context);
 
   g_object_unref (resolution_context);
   g_object_unref (configuration);

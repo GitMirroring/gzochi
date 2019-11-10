@@ -1,5 +1,5 @@
 /* gzochi-metad.c: Main server bootstrapping routines for gzochi-metad
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -19,6 +19,9 @@
 #include <getopt.h>
 #include <glib.h>
 #include <glib-object.h>
+#ifndef WIN32
+#include <glib-unix.h>
+#endif /* WIN32 */
 #include <libintl.h>
 #include <locale.h>
 #include <stdio.h>
@@ -405,9 +408,26 @@ initialize_logging (GKeyFile *key_file)
   g_hash_table_destroy (log_config);
 }
 
-/* Configure and start the admin web console if it's enabled. */
+static gboolean
+sigterm_handler (gpointer user_data)
+{
+  GzochiMetadRootContext *root_context = user_data;
+
+  g_main_loop_quit (root_context->socket_server->main_loop);  
+  return TRUE;
+}
 
 static void
+initialize_signal_handlers (GzochiMetadRootContext *root_context)
+{
+#ifndef WIN32
+  GSource *sigterm_source = g_unix_signal_source_new (SIGTERM);
+
+  g_source_set_callback (sigterm_source, sigterm_handler, root_context, NULL);
+  g_source_attach (sigterm_source, root_context->socket_server->main_context);
+#endif /* WIN32 */
+}
+
 /* Configure and start the admin web console if it's enabled. */
 
 static gpointer
@@ -539,6 +559,8 @@ main (int argc, char *argv[])
   gzochid_server_socket_listen
     (root_context->socket_server, root_context->server_socket,
      root_context->port);
+
+  initialize_signal_handlers (root_context);
   
   g_main_loop_run (root_context->socket_server->main_loop);
 
