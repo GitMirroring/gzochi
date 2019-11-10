@@ -584,6 +584,7 @@ gzochid_application_context_finalize (GObject *gobject)
   gzochid_oid_allocation_strategy_free (app_context->oid_strategy);
   gzochid_application_session_map_free (app_context->session_map);
   gzochid_application_state_free (app_context->state);
+  gzochid_application_store_close (app_context->store);
   
   g_source_destroy ((GSource *) app_context->event_source);
   g_source_unref ((GSource *) app_context->event_source);
