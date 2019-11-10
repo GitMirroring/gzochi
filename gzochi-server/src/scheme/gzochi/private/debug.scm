@@ -1,5 +1,5 @@
 ;; gzochi/private/debug.scm: Remote debugging interface for gzochid
-;; Copyright (C) 2012 Julian Graham
+;; Copyright (C) 2019 Julian Graham
 ;;
 ;; gzochi is free software: you can redistribute it and/or modify it
 ;; under the terms of the GNU General Public License as published by
@@ -17,8 +17,9 @@
 #!r6rs
 
 (library (gzochi private debug)
-  (export gzochi:run-repl-server)
+  (export gzochi:run-repl-server gzochi:stop-repl-server)
   (import (guile)
+	  (ice-9 match)
 	  (ice-9 optargs)
 	  (ice-9 threads)
 	  (rnrs base)
@@ -31,81 +32,102 @@
 
   (define *open-sockets* '())
   (define sockets-lock (make-mutex))
-  
+
   (define (close-socket! s)
     (with-mutex sockets-lock
-      (set! *open-sockets* (delq! s *open-sockets*)))
+      (set! *open-sockets* (assq-remove! *open-sockets* s)))
     (close-port s))
-  
-  (define (add-open-socket! s)
+
+  (define (add-open-socket! s force-close)
     (with-mutex sockets-lock
-      (set! *open-sockets* (cons s *open-sockets*))))
+      (set! *open-sockets* (acons s force-close *open-sockets*))))
   
   (define (stop-server-and-clients!)
-    (cond ((with-mutex sockets-lock 
-             (and (pair? *open-sockets*) (car *open-sockets*)))
-	   => (lambda (s)
-		(close-socket! s)
-		(stop-server-and-clients!)))))
-  
-  (define* (make-tcp-server-socket 
-	    #:key 
-	    (host #f)
-	    (addr (if host (inet-aton host) INADDR_LOOPBACK))
-	    (port 37146))
+    (cond
+     ((with-mutex sockets-lock
+        (match *open-sockets*
+	       (() #f)
+	       (((s . force-close) . rest)
+		(set! *open-sockets* rest)
+		force-close)))
+      => (lambda (force-close)
+	   (force-close)
+	   (stop-server-and-clients!)))))
+
+  (define* (make-tcp-server-socket
+	    #:key (host #f)
+	          (addr (if host (inet-pton AF_INET host) INADDR_LOOPBACK))
+		  (port 37146))
     (let ((sock (socket PF_INET SOCK_STREAM 0)))
       (setsockopt sock SOL_SOCKET SO_REUSEADDR 1)
       (bind sock AF_INET addr port)
       sock))
 
   (define* (run-server #:optional (server-socket (make-tcp-server-socket)))
+    (run-server* server-socket serve-client))
+
+  (define (run-server* server-socket serve-client)
+    (define shutdown-pipes (pipe))
+    (define shutdown-read-pipe (car shutdown-pipes))
+    (define shutdown-write-pipe (cdr shutdown-pipes))
+    
+    (define (shutdown-server)
+      (display #\! shutdown-write-pipe)
+      (force-output shutdown-write-pipe))
+    
+    (define monitored-ports
+      (list server-socket shutdown-read-pipe))
+
     (define (accept-new-client)
-      (catch #t
-	(lambda () (accept server-socket))
-	(lambda (k . args)
-	  (cond
-	   ((port-closed? server-socket)  #f)
-	   ((eq? k 'interrupt) (close-socket! server-socket) #f)
-	   (else
-	    (warn "Error accepting client" k args)
-	    (sleep 1)
-	    (accept-new-client))))))
-  
+      (let ((ready-ports (car (select monitored-ports '() '()))))
+	(and (not (memq shutdown-read-pipe ready-ports))
+	     (or (false-if-exception (accept server-socket)
+				     #:warning "Failed to accept client:")
+		 (accept-new-client)))))
+
+    (fcntl server-socket
+	   F_SETFL (logior O_NONBLOCK (fcntl server-socket F_GETFL)))
+
     (sigaction SIGPIPE SIG_IGN)
-    (add-open-socket! server-socket)
+    (add-open-socket! server-socket shutdown-server)
     (listen server-socket 5)
-    (let lp ((client (accept-new-client)))
-      (if client
-	  (let ((client-socket (car client))
-		(client-addr (cdr client)))
-	    (add-open-socket! client-socket)
-	    (make-thread serve-client client-socket client-addr)
-	    (lp (accept-new-client))))))
+    (let lp ()
+      (match (accept-new-client)
+	     (#f
+	      (close shutdown-write-pipe)
+	      (close shutdown-read-pipe)
+	      (close server-socket))
+	     ((client-socket . client-addr)
+	      (make-thread serve-client client-socket client-addr)
+	      (lp)))))
  
-  (define* (gzochi:run-repl-server #:key (port 37146))
-    (run-server (make-tcp-server-socket #:port port)))
-  
   (define (serve-client client addr)
 
     ;; Create the "sandbox" environment for connecting debugger users. It's not
     ;; really a true sandbox per se -- more of a private module environment 
     ;; with some helpful modules pre-included.
-
+    
     (define client-environment
       (environment '(guile) '(gzochi) '(gzochi admin) '(rnrs)))
-
-    (with-continuation-barrier
-     (lambda ()
-       (with-input-from-port client
+    
+    (let ((thread (current-thread)))
+      (add-open-socket! client (lambda () (cancel-thread thread))))
+    
+    (dynamic-wind
+	(lambda () #f)
+	(with-continuation-barrier
 	 (lambda ()
-	   (with-output-to-port client
-	     (lambda ()
-	       (with-error-to-port client
-		  (lambda ()
-		    (with-fluids ((*repl-stack* '()))
-		      (set-current-module client-environment)
-		      (start-repl))))))))))
+	   (parameterize ((current-input-port client)
+			  (current-output-port client)
+			  (current-error-port client)
+			  (current-warning-port client))
+			 (with-fluids ((*repl-stack* '()))
+			   (set-current-module client-environment)
+			   (start-repl)))))
+	(lambda () (close-socket! client))))  
 
-    (close-socket! client))
+  (define* (gzochi:run-repl-server #:key (port 37146))
+    (run-server (make-tcp-server-socket #:port port)))
+
+  (define gzochi:stop-repl-server stop-server-and-clients!)
 )
-
