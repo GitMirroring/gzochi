@@ -228,8 +228,15 @@ root_context_dispose (GObject *object)
 {
   GzochiMetadRootContext *root_context = GZOCHI_METAD_ROOT_CONTEXT (object);
 
+  g_object_unref (root_context->channel_server);
   g_object_unref (root_context->configuration);
-
+  g_object_unref (root_context->data_server);
+  g_object_unref (root_context->event_loop);
+  g_object_unref (root_context->http_server);
+  g_object_unref (root_context->session_server);
+  g_object_unref (root_context->socket_server);
+  g_object_unref (root_context->task_server);
+  
   G_OBJECT_CLASS (gzochi_metad_root_context_parent_class)->dispose (object);
 }
 
@@ -331,7 +338,7 @@ Copyright (C) %s Julian Graham\n\
 License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>\n\
 This is free software: you are free to change and redistribute it.\n\
 There is NO WARRANTY, to the extent permitted by law.\n"),
-	  "2018");
+	  "2019");
 }
 
 /* Prints help and configuration options to standard output. */
@@ -401,10 +408,14 @@ initialize_logging (GKeyFile *key_file)
 /* Configure and start the admin web console if it's enabled. */
 
 static void
+/* Configure and start the admin web console if it's enabled. */
+
+static gpointer
 initialize_httpd (GzochidHttpServer *http_server,
 		  gzochid_event_source *root_event_source,
 		  GzochidResolutionContext *res_context, GKeyFile *key_file)
 {
+  gpointer httpd_state = NULL;
   GHashTable *admin_config =
     gzochid_config_keyfile_extract_config (key_file, "admin");
 
@@ -415,7 +426,7 @@ initialize_httpd (GzochidHttpServer *http_server,
       int port = gzochid_config_to_int
 	(g_hash_table_lookup (admin_config, "module.httpd.port"), 8800);
 
-      gzochid_httpd_meta_register_handlers
+      httpd_state = gzochid_httpd_meta_register_handlers
 	(http_server, root_event_source, res_context);
       gzochid_http_server_start (http_server, port, &err);
 
@@ -428,6 +439,7 @@ initialize_httpd (GzochidHttpServer *http_server,
     }
   
   g_hash_table_destroy (admin_config);
+  return httpd_state;
 }
 
 int 
@@ -443,6 +455,7 @@ main (int argc, char *argv[])
   GzochidConfiguration *configuration = NULL;
   GzochidResolutionContext *resolution_context = NULL;
   GzochiMetadRootContext *root_context = NULL;
+  gpointer httpd_state = NULL;
   
   setlocale (LC_ALL, "");
 
@@ -506,11 +519,16 @@ main (int argc, char *argv[])
       g_error ("Failed to bootstrap gzochi-metad: %s", err->message);
       exit (1);
     }
-
+  
   gzochid_event_loop_start (root_context->event_loop);
-  initialize_httpd (root_context->http_server, root_context->event_source,
-		    resolution_context, key_file);
+  httpd_state = initialize_httpd
+    (root_context->http_server, root_context->event_source, resolution_context,
+     key_file);
 
+  g_object_unref (resolution_context);
+  g_object_unref (configuration);
+  g_key_file_unref (key_file);
+  
   if (root_context->http_server != NULL)
     root_context->admin_server_base_url =
       strdup (gzochid_http_server_get_base_url (root_context->http_server));
@@ -523,6 +541,17 @@ main (int argc, char *argv[])
      root_context->port);
   
   g_main_loop_run (root_context->socket_server->main_loop);
+
+  g_info ("Shutting down.");  
+
+  gzochid_http_server_stop (root_context->http_server);
+  free (root_context->admin_server_base_url);
+
+  if (httpd_state != NULL)
+    gzochid_httpd_meta_unregister_handlers (httpd_state);
   
+  gzochid_event_loop_stop (root_context->event_loop);
+  g_object_unref (root_context);
+
   return 0;
 }

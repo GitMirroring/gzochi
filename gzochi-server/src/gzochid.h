@@ -1,5 +1,5 @@
 /* gzochid.h: Prototypes and declarations for gzochid.c
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -22,16 +22,13 @@
 #include <glib-object.h>
 
 #include "config.h"
-#include "context.h"
+#include "debug.h"
 #include "game.h"
+#include "httpd.h"
 #include "metaclient.h"
 #include "event.h"
 #include "resolver.h"
 #include "socket.h"
-
-/* Temporary forward declaration for game context struct. */
-
-struct _gzochid_game_context;
 
 #define GZOCHID_TYPE_ROOT_CONTEXT gzochid_root_context_get_type ()
 
@@ -48,6 +45,8 @@ struct _GzochidRootContext
   
   const char *gzochid_conf_path;
   GzochidConfiguration *configuration; /* The server configuration. */
+  GzochidDebugServer *debug_server; /* The admin debugging server. */
+  GzochidHttpServer *http_server; /* The admin web console. */  
   GzochidSocketServer *socket_server; /* The global socket server. */  
   GzochidEventLoop *event_loop; /* The global event loop. */
 
@@ -64,10 +63,6 @@ struct _GzochidRootContext
   GzochidMetaClientContainer *metaclient_container; 
   
   GzochidGameServer *game_server; /* The game server. */
-
-  /* Components that can't yet be auto-resolved. */
-
-  gzochid_context *admin_context; /* The admin service context. */
 };
 
 #endif /* GZOCHID_H */
