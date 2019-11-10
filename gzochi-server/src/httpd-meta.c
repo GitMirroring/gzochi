@@ -1,5 +1,5 @@
 /* httpd-meta.c: Handler implementations for the gzochi-metad admin web console
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -163,6 +163,18 @@ gzochi_metad_server_state_new ()
   g_mutex_init (&state->mutex);
   
   return state;
+}
+
+/* Free the resources associated with the specified `gzochi_metad_server_state'
+   object. */
+
+static void
+gzochi_metad_server_state_free (gzochi_metad_server_state *state)
+{
+  g_hash_table_destroy (state->connected_servers);
+  g_mutex_clear (&state->mutex);
+  
+  free (state);
 }
 
 /* Writes a global header to the specified outbut buffer. */
@@ -427,7 +439,7 @@ handle_task_event (GzochidEvent *event, gpointer user_data)
   g_mutex_unlock (&state->mutex);
 }
 
-void
+gpointer
 gzochid_httpd_meta_register_handlers (GzochidHttpServer *httpd_context,
 				      gzochid_event_source *root_event_source,
 				      GzochidResolutionContext *res_context)
@@ -453,4 +465,12 @@ gzochid_httpd_meta_register_handlers (GzochidHttpServer *httpd_context,
 
   g_object_unref (sessionserver);
   g_object_unref (taskserver);
+
+  return state;
+}
+
+void
+gzochid_httpd_meta_unregister_handlers (gpointer state)
+{
+  gzochi_metad_server_state_free (state);
 }

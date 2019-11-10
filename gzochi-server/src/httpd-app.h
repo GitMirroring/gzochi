@@ -1,5 +1,5 @@
 /* httpd-app.h: Prototypes and declarations for httpd-app.c
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2019 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -17,6 +17,8 @@
 
 #ifndef GZOCHID_HTTPD_APP_H
 #define GZOCHID_HTTPD_APP_H
+
+#include <glib.h>
 
 #include "game.h"
 #include "httpd.h"
@@ -37,9 +39,17 @@
 
   The specified `GzochidGameServer' and `GzochidResolutionContext' are used
   to resolve application name references and other parts of the container 
-  infrastructure. */
+  infrastructure. 
 
-void gzochid_httpd_app_register_handlers
+  Returns an opaque point that can be passed to `gzochid_http_app_unregister
+  handlers to clean up the associated state.
+*/
+
+gpointer gzochid_httpd_app_register_handlers
 (GzochidHttpServer *, GzochidGameServer *, GzochidResolutionContext *);
+
+/* Clean up resources associated with the specified state pointer. */
+
+void gzochid_httpd_app_unregister_handlers (gpointer);
 
 #endif /* GZOCHID_HTTPD_APP_H */

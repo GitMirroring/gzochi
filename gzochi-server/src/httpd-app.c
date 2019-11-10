@@ -127,6 +127,17 @@ gzochid_server_state_new ()
   return state;
 }
 
+/* Free the resources associated with the specified `gzochid_server_state'
+   object. */
+
+static void
+gzochid_server_state_free (gzochid_server_state *state)
+{
+  g_mutex_clear (&state->mutex);
+  
+  free (state);
+}
+
 /* Captures serialization state of an object. */
 
 struct data_state 
@@ -781,7 +792,7 @@ attach_data_client_handler (GzochidResolutionContext *res_context,
   g_object_unref (configuration);
 }
 
-void
+gpointer
 gzochid_httpd_app_register_handlers (GzochidHttpServer *http_server,
 				     GzochidGameServer *game_server,
 				     GzochidResolutionContext *res_context)
@@ -815,4 +826,12 @@ gzochid_httpd_app_register_handlers (GzochidHttpServer *http_server,
 
       gzochid_httpd_append_terminal (apps_root, "/names/", list_names, NULL);
     }
+
+  return state;
+}
+
+void
+gzochid_httpd_app_unregister_handlers (gpointer state)
+{
+  gzochid_server_state_free (state);
 }
