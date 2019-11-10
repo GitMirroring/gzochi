@@ -158,14 +158,7 @@ gzochi_metad_data_server_finalize (GObject *gobject)
   g_hash_table_destroy (server->application_stores);
 
   if (server->storage_engine != NULL)
-    {
-      if (server->storage_engine->handle == NULL)
-
-	/* A `NULL' handle indicates a "synthetic" storage engine (i.e., the
-	   memory engine). */
-	
-	free (server->storage_engine);
-    }
+    free (server->storage_engine);
 
   G_OBJECT_CLASS (gzochi_metad_data_server_parent_class)->finalize (gobject);
 }

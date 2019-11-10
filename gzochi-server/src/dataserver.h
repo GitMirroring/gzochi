@@ -59,10 +59,6 @@ GQuark gzochi_metad_dataserver_error_quark (void);
 
 void gzochi_metad_dataserver_start (GzochiMetadDataServer *);
 
-/* Stops the specified data server, halting request processing. */
-
-void gzochi_metad_dataserver_stop (GzochiMetadDataServer *);
-
 /* Requests from the specified data server on behalf of the specified node id a
    block of unallocated object ids for the specified application, and returns a
    `gzochid_data_reserve_oids_response' (which should be freed via 
