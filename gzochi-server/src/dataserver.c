@@ -1,5 +1,5 @@
 /* dataserver.c: Data server for gzochi-metad
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -187,18 +187,16 @@ gzochi_metad_data_server_class_init (GzochiMetadDataServerClass *klass)
 
   obj_properties[PROP_CONFIGURATION] = g_param_spec_object
     ("configuration", "config", "The global configuration object",
-     GZOCHID_TYPE_CONFIGURATION,
-     G_PARAM_WRITABLE | G_PARAM_CONSTRUCT | G_PARAM_PRIVATE);
+     GZOCHID_TYPE_CONFIGURATION, G_PARAM_WRITABLE | G_PARAM_CONSTRUCT);
 
   obj_properties[PROP_RESOLUTION_CONTEXT] = g_param_spec_object
     ("resolution-context", "resolution-context",
      "The global resolution context", GZOCHID_TYPE_RESOLUTION_CONTEXT,
-     G_PARAM_WRITABLE | G_PARAM_CONSTRUCT | G_PARAM_PRIVATE);
+     G_PARAM_WRITABLE | G_PARAM_CONSTRUCT);
   
   obj_properties[PROP_SOCKET_SERVER] = g_param_spec_object
     ("socket-server", "socket-server", "The global socket server",
-     GZOCHID_TYPE_SOCKET_SERVER,
-     G_PARAM_WRITABLE | G_PARAM_CONSTRUCT | G_PARAM_PRIVATE);
+     GZOCHID_TYPE_SOCKET_SERVER, G_PARAM_WRITABLE | G_PARAM_CONSTRUCT);
 
   g_object_class_install_properties
     (object_class, N_PROPERTIES, obj_properties);
