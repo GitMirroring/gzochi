@@ -94,7 +94,7 @@
 
   (define (gzochi:deserialize-managed-reference port)
     (and (gzochi:read-boolean port)
-	 (gzochi:make-managed-reference (gzochi:read-integer port) #f)))
+	 (gzochi:make-managed-reference (gzochi:read-integer port))))
 
   (define gzochi:managed-reference-serialization 
     (gzochi:make-serialization gzochi:serialize-managed-reference 
