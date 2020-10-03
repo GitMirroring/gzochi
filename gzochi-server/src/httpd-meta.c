@@ -1,5 +1,5 @@
 /* httpd-meta.c: Handler implementations for the gzochi-metad admin web console
- * Copyright (C) 2019 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -90,7 +90,7 @@ typedef struct _gzochi_metad_client_info gzochi_metad_client_info;
 static gzochi_metad_client_info *
 gzochi_metad_client_info_new (guint node_id, const char *connection_description,
 			      const char *admin_server_base_url,
-			      GTimeVal connection_timestamp)
+			      GDateTime *connection_timestamp)
 {
   gzochi_metad_client_info *info = malloc (sizeof (gzochi_metad_client_info));
 
@@ -102,7 +102,7 @@ gzochi_metad_client_info_new (guint node_id, const char *connection_description,
   else info->admin_server_base_url = NULL;
 
   info->connection_timestamp_str =
-    g_time_val_to_iso8601 (&connection_timestamp);
+    g_date_time_format_iso8601 (connection_timestamp);
 
   info->num_connected_sessions = 0;
 
@@ -318,8 +318,10 @@ handle_client_event (GzochidEvent *event, gpointer user_data)
 	char *connection_description = NULL;
 	char *admin_server_base_url = NULL;
 	gzochi_metad_client_info *info = NULL;
-	GTimeVal connection_timestamp;
+	GDateTime *connection_timestamp = NULL;
+	GDateTime *connection_timestamp_with_usec = NULL;
 	guint64 timestamp_us;
+	gint64 timestamp_sec;
 	
 	g_object_get
 	  (client_event,
@@ -328,12 +330,17 @@ handle_client_event (GzochidEvent *event, gpointer user_data)
 	   "timestamp-us", &timestamp_us,
 	   NULL);
 
-	connection_timestamp.tv_sec = timestamp_us / 1000000;
-	connection_timestamp.tv_usec = timestamp_us % 1000000;
-	
+	timestamp_sec = timestamp_us / 1000000;
+	connection_timestamp = g_date_time_new_from_unix_utc (timestamp_sec);
+	connection_timestamp_with_usec = g_date_time_add_seconds
+	  (connection_timestamp, timestamp_us / 1000000 - timestamp_sec);
+
 	info = gzochi_metad_client_info_new
 	  (node_id, connection_description, admin_server_base_url,
-	   connection_timestamp);
+	   connection_timestamp_with_usec);
+
+	g_date_time_unref (connection_timestamp);
+       	g_date_time_unref (connection_timestamp_with_usec);
 	
 	g_hash_table_insert (state->connected_servers, &info->node_id, info);
 
