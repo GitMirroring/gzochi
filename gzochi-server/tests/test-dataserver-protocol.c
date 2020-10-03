@@ -1,5 +1,5 @@
 /* test-dataserver-protocol.c: Test routines for test-dataserver-protocol.c.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -280,6 +280,7 @@ dataserver_protocol_fixture_set_up (dataserver_protocol_fixture *fixture,
   wrapper_client->dataserver_client = gzochi_metad_dataserver_client_new
     (fixture->dataserver, client_socket, 1);
 
+  g_io_channel_set_encoding (fixture->read_channel, NULL, NULL);
   g_io_channel_set_flags (fixture->read_channel, G_IO_FLAG_NONBLOCK, NULL);  
   g_io_channel_set_encoding (write_channel, NULL, NULL);
   g_io_channel_set_flags (write_channel, G_IO_FLAG_NONBLOCK, NULL);

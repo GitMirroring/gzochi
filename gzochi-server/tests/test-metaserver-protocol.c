@@ -1,5 +1,5 @@
 /* test-metaserver-protocol.c: Test routines for test-metaserver-protocol.c.
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -448,6 +448,7 @@ metaserver_protocol_fixture_set_up (metaserver_protocol_fixture *fixture,
   g_assert (fixture->client_socket != NULL);
 
   fixture->socket_channel = g_io_channel_unix_new (socket_fd);
+  g_io_channel_set_encoding (fixture->socket_channel, NULL, NULL);
   g_io_channel_set_flags (fixture->socket_channel, G_IO_FLAG_NONBLOCK, NULL);
 }
 
