@@ -74,8 +74,9 @@
   
   (import (gzochi io)
 	  (gzochi log)
-	  (only (guile) and=> fluid-ref fluid-set! gensym macroexpand 
-		        make-fluid simple-format) 
+	  (only (guile) and=> cond-expand fluid-ref fluid-set! gensym
+	 	        macroexpand make-fluid make-undefined-variable
+			simple-format variable-ref variable-set!) 
 	  (ice-9 optargs)
 	  (rnrs)
 	  (only (srfi :1) last split-at take)
@@ -603,9 +604,18 @@
 	(make-record-constructor-descriptor 
 	 rtd parent-rctd (lambda (n)
 			   (lambda ()
-			     (let ((p (n)))
-			       (apply p (deserialize rtd serialization))))))))
-	
+			     (let ((args (deserialize rtd serialization)))
+			       (cond-expand
+
+				;; Guile 3.x "unified" the R6RS records system
+				;; with Guile's native records. Among other
+				;; things, this incomaptibly changes the
+				;; constructor delegation protocol such that
+				;; the protocol argument may sometimes be a
+				;; constructor and not a superconstructor.
+				
+				(guile-3 (apply (if parent-rctd (n) n) args))
+				(else (apply (n) args)))))))))
     
     (let* ((serial-uid (gzochi:read-symbol port))
 	   (registration (gzochi:serial-uid->type-registration serial-uid)))
