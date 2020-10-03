@@ -1,5 +1,5 @@
 /* tx.c: Primitive functions for gzochi external transaction API
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -186,7 +186,9 @@ static gzochid_transaction_participant tx_participant =
 */
 
 SCM_DEFINE (primitive_join_transaction, "primitive-join-transaction", 1, 0, 0,
-	    (SCM participant), "Join the current transaction.")
+	    (SCM participant), "Join the current transaction.");
+SCM
+primitive_join_transaction (SCM participant)
 {
   gzochid_api_tx_context *tx_context = NULL;
 
@@ -237,7 +239,9 @@ SCM_DEFINE (primitive_join_transaction, "primitive-join-transaction", 1, 0, 0,
 */
 
 SCM_DEFINE (primitive_abort_transaction, "primitive-abort-transaction", 1, 1, 0,
-	    (SCM participant, SCM retry), "Abort the current transaction.")
+	    (SCM participant, SCM retry), "Abort the current transaction.");
+SCM
+primitive_abort_transaction (SCM participant, SCM retry)
 {
   gzochid_api_tx_context *tx_context = NULL;
 
@@ -282,18 +286,16 @@ bind_scm (char *module, SCM *binding, char *name)
 void
 gzochid_api_tx_init (void)
 {
-  /* Save the current module... */
+  scm_call_1
+    (scm_c_public_ref ("gzochi tx", "gzochi:set-primitive-join-transaction!"),
+     scm_c_make_gsubr ("primitive-join-transaction", 1, 0, 0,
+		       primitive_join_transaction));
 
-  SCM current_module = scm_current_module ();
-  SCM gzochi_tx = scm_c_resolve_module ("gzochi tx");
-  scm_set_current_module (gzochi_tx);
-
-  #include "tx.x"
+  scm_call_1
+    (scm_c_public_ref ("gzochi tx", "gzochi:set-primitive-abort-transaction!"),
+     scm_c_make_gsubr ("primitive-abort-transaction", 1, 1, 0,
+		       primitive_abort_transaction));
   
-  /* ...and restore it post-snarf. */
-  
-  scm_set_current_module (current_module);
-
   bind_scm ("rnrs conditions", &scm_condition, "condition");
   bind_scm ("rnrs conditions", &scm_make_assertion_violation, 
 	    "make-assertion-violation");

@@ -1,5 +1,5 @@
 ;; gzochi/mock-data.scm: Ephemeral implementation of gzochi data services
-;; Copyright (C) 2014 Julian Graham
+;; Copyright (C) 2020 Julian Graham
 ;;
 ;; gzochi is free software: you can redistribute it and/or modify it
 ;; under the terms of the GNU General Public License as published by
@@ -33,8 +33,7 @@
     (define gzochi-private-data 
       (resolve-module '(gzochi private data) #:ensure #f))
 
-    (variable-set! 
-     (module-variable gzochi-private-data 'primitive-create-reference)
+    (gzochi:set-primitive-create-reference!
      (lambda (record)
        (or (hashtable-ref records->references record #f)
 	   (let ((ref (gzochi:make-managed-reference next-oid)))
@@ -42,18 +41,12 @@
 	     (hashtable-set! oids->records next-oid record)
 	     (set! next-oid (+ next-oid 1))
 	     ref))))
-    
-    (variable-set!
-     (module-variable gzochi-private-data 'primitive-dereference)
+
+    (gzochi:set-primitive-dereference!
      (lambda (ref)
        (or (hashtable-ref oids->records (gzochi:managed-reference-oid ref) #f)
 	   (raise (gzochi:make-object-removed-condition)))))
 
-    (variable-set!
-     (module-variable gzochi-private-data 'primitive-mark-for-write!)
-     (lambda (record) (if #f #f)))
-
-    (variable-set!
-     (module-variable gzochi-private-data 'primitive-remove-object!)
-     (lambda (record) (if #f #f))))
+    (gzochi:set-primitive-mark-for-write! (lambda (record) (if #f #f)))
+    (gzochi:set-primitive-remove-object! (lambda (record) (if #f #f))))
 )

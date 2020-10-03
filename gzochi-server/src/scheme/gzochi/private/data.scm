@@ -1,5 +1,5 @@
 ;; gzochi/private/data.scm: Private infrastructure for gzochi data API
-;; Copyright (C) 2016 Julian Graham
+;; Copyright (C) 2020 Julian Graham
 ;;
 ;; gzochi is free software: you can redistribute it and/or modify it
 ;; under the terms of the GNU General Public License as published by
@@ -62,8 +62,16 @@
 	  gzochi:deserialize-managed-record
 
 	  gzochi:mark-for-write!
-	  gzochi:mark-for-read!)
+	  gzochi:mark-for-read!
 
+	  gzochi:set-primitive-mark-for-write!
+	  gzochi:set-primitive-create-reference!
+	  gzochi:set-primitive-dereference!
+	  gzochi:set-primitive-get-binding!
+	  gzochi:set-primitive-set-binding!
+	  gzochi:set-primitive-remove-binding!
+	  gzochi:set-primitive-remove-object!)
+  
   (import (gzochi io)
 	  (gzochi log)
 	  (only (guile) and=> fluid-ref fluid-set! gensym macroexpand 
@@ -694,7 +702,7 @@
 	 'gzochi:mark-for-write!
 	 "Only managed records may be marked." managed-record))
     
-    (primitive-mark-for-write! managed-record))
+    ((variable-ref primitive-mark-for-write!) managed-record))
     
   (define (gzochi:mark-for-read! managed-record) (if #f #f))
 
@@ -711,8 +719,8 @@
 	(assertion-violation
 	 'gzochi:create-reference
 	 "References can only be created to managed records." obj))
-    
-    (primitive-create-reference obj))
+
+    ((variable-ref primitive-create-reference) obj))
 
   (define (gzochi:dereference reference)
     (or (gzochi:managed-reference? reference)
@@ -720,13 +728,13 @@
 	 'gzochi:dereference "Only managed references can be dereferenced."
 	 reference))
     
-    (primitive-dereference reference))
+    ((variable-ref primitive-dereference) reference))
 
   (define (gzochi:get-binding name)
     (or (string? name)
 	(assertion-violation 'gzochi:get-binding "Expecting string." name))
     
-    (primitive-get-binding name))
+    ((variable-ref primitive-get-binding) name))
   
   (define (gzochi:set-binding! name obj)
     (or (string? name)
@@ -737,28 +745,45 @@
 	 'gzochi:set-binding!
 	 "Bindings may only be created for managed records." obj))
     
-    (primitive-set-binding! name obj))
+    ((variable-ref primitive-set-binding!) name obj))
 
   (define (gzochi:remove-binding! name)
     (or (string? name)
 	(assertion-violation 'gzochi:remove-binding! "Expecting string." name))
     
-    (primitive-remove-binding! name))
+    ((variable-ref primitive-remove-binding!) name))
 
   (define (gzochi:remove-object! obj)
     (or (gzochi:managed-record? obj)
 	(assertion-violation
 	 'gzochi:remove-object! "Not a managed record." obj))
     
-    (primitive-remove-object! obj))
+    ((variable-ref primitive-remove-object!) obj))
 
-  (define primitive-mark-for-write! #f)
+  (define primitive-mark-for-write! (make-undefined-variable))
 
-  (define primitive-create-reference #f)
-  (define primitive-dereference #f)
+  (define primitive-create-reference (make-undefined-variable))
+  (define primitive-dereference (make-undefined-variable))
 
-  (define primitive-get-binding #f)
-  (define primitive-set-binding! #f)
-  (define primitive-remove-binding! #f)
-  (define primitive-remove-object! #f)
+  (define primitive-get-binding (make-undefined-variable))
+  (define primitive-set-binding! (make-undefined-variable))
+  (define primitive-remove-binding! (make-undefined-variable))
+  (define primitive-remove-object! (make-undefined-variable))
+
+  (define (gzochi:set-primitive-mark-for-write! proc)
+    (variable-set! primitive-mark-for-write! proc))
+
+  (define (gzochi:set-primitive-create-reference! proc)
+    (variable-set! primitive-create-reference proc))
+  (define (gzochi:set-primitive-dereference! proc)
+    (variable-set! primitive-dereference proc))
+
+  (define (gzochi:set-primitive-get-binding! proc)
+    (variable-set! primitive-get-binding proc))
+  (define (gzochi:set-primitive-set-binding! proc)
+    (variable-set! primitive-set-binding! proc))
+  (define (gzochi:set-primitive-remove-binding! proc)
+    (variable-set! primitive-remove-binding! proc))
+  (define (gzochi:set-primitive-remove-object! proc)
+    (variable-set! primitive-remove-object! proc))
 )

@@ -1,5 +1,5 @@
 /* gzochid-migrate.c: Utility for migrating game data schema
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -330,8 +330,6 @@ initialize_scheme_bindings ()
 {
   SCM gpd = scm_c_resolve_module ("gzochi private data");
   SCM gpdm = scm_c_resolve_module ("gzochi private data migration");
-  SCM scm_enqueue_oids = scm_c_make_gsubr 
-    ("enqueue-oids!", 2, 0, 0, enqueue_oids);
 
   gzochid_guile_init ();
   gzochid_scheme_initialize_bindings ();
@@ -343,13 +341,14 @@ initialize_scheme_bindings ()
   scm_gzochi_visit_object = 
     scm_variable_ref (scm_c_module_lookup (gpdm, "gzochi:visit-object"));
 
-  scm_variable_set_x 
-    (scm_c_module_lookup (gpdm, "enqueue-oids!"), scm_enqueue_oids);
+  scm_call_1
+    (scm_c_public_ref
+     ("gzochi private data migration", "gzochi:set-primitive-enqueue-oids!"),
+     scm_c_make_gsubr ("enqueue-oids!", 2, 0, 0, enqueue_oids));
 
   scm_gc_protect_object (scm_push_type_registry_x);
   scm_gc_protect_object (scm_pop_type_registry_x);
   scm_gc_protect_object (scm_gzochi_visit_object);
-  scm_gc_protect_object (scm_enqueue_oids);
 }
 
 static gzochid_storage_store *

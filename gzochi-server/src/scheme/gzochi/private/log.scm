@@ -1,5 +1,5 @@
 ;; gzochi/private/log.scm: Private infrastructure for transactional log support
-;; Copyright (C) 2016 Julian Graham
+;; Copyright (C) 2020 Julian Graham
 ;;
 ;; gzochi is free software: you can redistribute it and/or modify it
 ;; under the terms of the GNU General Public License as published by
@@ -29,9 +29,14 @@
 	  gzochi:log-warning
 	  gzochi:log-notice
 	  gzochi:log-info
-	  gzochi:log-debug)
+	  gzochi:log-debug
 
-  (import (only (guile) cons* *unspecified* simple-format)
+	  gzochi:set-primitive-log!
+	  gzochi:set-primitive-log-internal!
+	  )
+
+  (import (only (guile) *unspecified* cons* make-undefined-variable
+		        simple-format variable-ref variable-set!)
 	  (rnrs base)
 	  (rnrs conditions)
 	  (rnrs enums)
@@ -42,13 +47,14 @@
     gzochi:make-log-priority-set)
 
   (define (gzochi:log-internal priority msg . args)
-    (let ((formatted-msg (apply simple-format (cons* #f msg args))))
+    (let ((formatted-msg (apply simple-format (cons* #f msg args)))
+	  (plog-internal (variable-ref primitive-log-internal)))
       (case priority
-	((err) (primitive-log-internal 'err formatted-msg))
-	((warning) (primitive-log-internal 'warning formatted-msg))
-	((notice) (primitive-log-internal 'notice formatted-msg))
-	((info) (primitive-log-internal 'info formatted-msg))
-	((debug) (primitive-log-internal 'debug formatted-msg))
+	((err) (plog-internal 'err formatted-msg))
+	((warning) (plog-internal 'warning formatted-msg))
+	((notice) (plog-internal 'notice formatted-msg))
+	((info) (plog-internal 'info formatted-msg))
+	((debug) (plog-internal 'debug formatted-msg))
 	(else (assertion-violation
 	       'gzochi:log-internal "Invalid priority." priority)))))
 
@@ -68,13 +74,14 @@
     (apply gzochi:log-internal (cons* (gzochi:log-priority debug) msg args)))
 
   (define (gzochi:log priority msg . args)
-    (let ((formatted-msg (apply simple-format (cons* #f msg args))))
+    (let ((formatted-msg (apply simple-format (cons* #f msg args)))
+	  (plog (variable-ref primitive-log)))
       (case priority
-	((err) (primitive-log 'err formatted-msg))
-	((warning) (primitive-log 'warning formatted-msg))
-	((notice) (primitive-log 'notice formatted-msg))
-	((info) (primitive-log 'info formatted-msg))
-	((debug) (primitive-log 'debug formatted-msg))
+	((err) (plog 'err formatted-msg))
+	((warning) (plog 'warning formatted-msg))
+	((notice) (plog 'notice formatted-msg))
+	((info) (plog 'info formatted-msg))
+	((debug) (plog 'debug formatted-msg))
 	(else (assertion-violation 'gzochi:log "Invalid priority." priority)))))
 
   (define (gzochi:log-err msg . args)
@@ -92,6 +99,10 @@
   (define (gzochi:log-debug msg . args)
     (apply gzochi:log (cons* (gzochi:log-priority debug) msg args)))
 
-  (define primitive-log #f)
-  (define primitive-log-internal #f)
+  (define primitive-log (make-undefined-variable))
+  (define primitive-log-internal (make-undefined-variable))
+
+  (define (gzochi:set-primitive-log! proc) (variable-set! primitive-log proc))
+  (define (gzochi:set-primitive-log-internal! proc)
+    (variable-set! primitive-log-internal proc))
 )
