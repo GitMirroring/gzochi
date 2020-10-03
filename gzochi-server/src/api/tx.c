@@ -185,8 +185,6 @@ static gzochid_transaction_participant tx_participant =
    type-checked by the Scheme-side implementation of `gzochi:join-transaction'.
 */
 
-SCM_DEFINE (primitive_join_transaction, "primitive-join-transaction", 1, 0, 0,
-	    (SCM participant), "Join the current transaction.");
 SCM
 primitive_join_transaction (SCM participant)
 {
@@ -238,8 +236,6 @@ primitive_join_transaction (SCM participant)
    which is passed to `gzochid_transaction_mark_for_rollback'.
 */
 
-SCM_DEFINE (primitive_abort_transaction, "primitive-abort-transaction", 1, 1, 0,
-	    (SCM participant, SCM retry), "Abort the current transaction.");
 SCM
 primitive_abort_transaction (SCM participant, SCM retry)
 {
