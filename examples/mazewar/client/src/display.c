@@ -1,5 +1,5 @@
 /* display.c: Generic display routines for gzochi mazewar example game
- * Copyright (C) 2012 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * This is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -574,6 +574,8 @@ void mazewar_display_draw_view (mazewar_context *context)
   int x = context->self->x; /* The starting x position for the "camera." */
   int y = context->self->y; /* The starting y position for the "camera." */
   int dir = context->self->dir; /* The orientation of the "camera." */
+
+  memset (&view_context, 0, sizeof (mazewar_view_context));
   
   /* Clear the current first-person view. */
   
