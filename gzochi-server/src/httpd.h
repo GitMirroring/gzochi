@@ -1,5 +1,5 @@
 /* httpd.h: Prototypes and declarations for httpd.c
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -20,6 +20,7 @@
 
 #include <glib.h>
 #include <glib-object.h>
+#include <microhttpd.h>
 #include <sys/socket.h>
 
 /* The core embedded HTTP server type definitions. */
@@ -28,6 +29,16 @@
 
 G_DECLARE_FINAL_TYPE (GzochidHttpServer, gzochid_http_server, GZOCHID,
 		      HTTP_SERVER, GObject);
+
+/* Preprocessor workaround for a backwards-incompatible change in libmicrohttpd
+   0.9.71; in earlier versions, dispatch functions returned `int' but now return
+   `enum MHD_Result'. The constants `MHD_YES' and `MHD_NO' are preserved. */
+
+#if MHD_VERSION < 0x00097002
+typedef int mhd_result;
+#else
+typedef enum MHD_Result mhd_result;
+#endif /* MHD_VERSION < 0x00097002 */
 
 enum GzochidHttpServerError
   { 
