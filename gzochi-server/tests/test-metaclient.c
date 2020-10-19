@@ -1,5 +1,5 @@
 /* test-metaclient.c: Tests for metaclient.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -34,6 +34,11 @@
 #include "socket.h"
 #include "sessionclient.h"
 #include "taskclient.h"
+
+gzochid_client_protocol gzochid_channelclient_client_protocol;
+gzochid_client_protocol gzochid_dataclient_client_protocol;
+gzochid_client_protocol gzochid_sessionclient_client_protocol;
+gzochid_client_protocol gzochid_taskclient_client_protocol;
 
 struct _GzochidHttpServer
 {
