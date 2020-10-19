@@ -581,7 +581,7 @@
 		(loop (+ i 1) (cons (deserializer port) vals)))
 	      (reverse vals)))))
 	
-    (define (constructor-descriptor rtd serialization)
+    (define (constructor-descriptor rtd args)
       (let* 
 	  ((parent-rtd (record-type-parent rtd))
 	   (parent-registration 
@@ -594,28 +594,25 @@
 		       #f "Attempting to deserialize unknown type ~A." 
 		       (record-type-name parent-rtd))))))
 	   
-	   (parent-rctd 
-	    (and parent-registration
-		 (constructor-descriptor 
-		  parent-rtd 
-		  (gzochi:managed-record-type-registration-field-serializations
-		   parent-registration)))))
-		  
+	   (parent-rctd (and parent-registration
+			     (constructor-descriptor parent-rtd (cdr args)))))
+
 	(make-record-constructor-descriptor 
 	 rtd parent-rctd (lambda (n)
 			   (lambda ()
-			     (let ((args (deserialize rtd serialization)))
-			       (cond-expand
+			     (cond-expand
 
-				;; Guile 3.x "unified" the R6RS records system
-				;; with Guile's native records. Among other
-				;; things, this incomaptibly changes the
-				;; constructor delegation protocol such that
-				;; the protocol argument may sometimes be a
-				;; constructor and not a superconstructor.
-				
-				(guile-3 (apply (if parent-rctd (n) n) args))
-				(else (apply (n) args)))))))))
+			      ;; Guile 3.x "unified" the R6RS records system
+			      ;; with Guile's native records. Among other
+			      ;; things, this incomaptibly changes the
+			      ;; constructor delegation protocol such that the
+			      ;; protocol argument may sometimes be a
+			      ;; constructor and not a superconstructor.
+
+			      (guile-3 (let ((p (if parent-rctd (n) n)))
+					 (apply p (car args))))
+
+			      (else (apply (n) (car args)))))))))
     
     (let* ((serial-uid (gzochi:read-symbol port))
 	   (registration (gzochi:serial-uid->type-registration serial-uid)))
@@ -624,16 +621,23 @@
 	   'gzochi:deserialize-managed-record
 	   (simple-format #f "Attempting to deserialize unknown type ~A."
 			  serial-uid)))
-      
-      (let* 
-	  ((rctd 
-	    (constructor-descriptor 
-	     (gzochi:managed-record-type-registration-rtd registration)
-	     (gzochi:managed-record-type-registration-field-serializations
-	      registration)))
-	   (ctor (record-constructor rctd)))
 
-	(ctor))))
+      (let loop ((r registration) (args-lst '()))
+	(let*
+	    ((rtd (gzochi:managed-record-type-registration-rtd r))
+	     (serializations
+	      (gzochi:managed-record-type-registration-field-serializations r))
+	     (args (cons (deserialize rtd serializations) args-lst)))
+
+	  (let ((parent-rtd (record-type-parent rtd)))
+	    (if (and parent-rtd (gzochi:rtd->type-registration parent-rtd))
+		(loop (gzochi:rtd->type-registration parent-rtd) args)
+		(let* ((rctd (constructor-descriptor 
+			      (gzochi:managed-record-type-registration-rtd
+			       registration)
+			      args))
+		       (ctor (record-constructor rctd)))
+		  (ctor))))))))
   
   (define-record-type (gzochi:managed-record-type-registration
 		       gzochi:make-managed-record-type-registration
