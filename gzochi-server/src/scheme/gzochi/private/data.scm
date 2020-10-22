@@ -622,20 +622,31 @@
 	   (simple-format #f "Attempting to deserialize unknown type ~A."
 			  serial-uid)))
 
-      (let loop ((r registration) (args-lst '()))
+      (let loop ((r registration) (rtd-serializations '()))
 	(let*
 	    ((rtd (gzochi:managed-record-type-registration-rtd r))
 	     (serializations
-	      (gzochi:managed-record-type-registration-field-serializations r))
-	     (args (cons (deserialize rtd serializations) args-lst)))
+	      (gzochi:managed-record-type-registration-field-serializations r)))
 
-	  (let ((parent-rtd (record-type-parent rtd)))
+	  ;; Walk up the chain of inheritance until we reach the "root,"
+	  ;; building up a list as we go.
+	  
+	  (let ((rtd-serializations-new
+		 (cons (cons rtd serializations) rtd-serializations))
+		(parent-rtd (record-type-parent rtd)))
 	    (if (and parent-rtd (gzochi:rtd->type-registration parent-rtd))
-		(loop (gzochi:rtd->type-registration parent-rtd) args)
-		(let* ((rctd (constructor-descriptor 
+		(loop (gzochi:rtd->type-registration parent-rtd)
+		      rtd-serializations-new)
+
+		;; Once we hit the root, deserialize all of the fields in
+		;; parent-to-child order.
+		
+		(let* ((args (map (lambda (rs) (deserialize (car rs) (cdr rs)))
+				  rtd-serializations-new))
+		       (rctd (constructor-descriptor 
 			      (gzochi:managed-record-type-registration-rtd
 			       registration)
-			      args))
+			      (reverse args)))
 		       (ctor (record-constructor rctd)))
 		  (ctor))))))))
   
