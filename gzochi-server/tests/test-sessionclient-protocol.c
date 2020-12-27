@@ -1,5 +1,5 @@
 /* test-sessionclient-protocol.c: Tests for sessionclient-protocol.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -81,7 +81,8 @@ test_client_can_dispatch_true ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0d\x63test\x00\x00\x00\x00\x00\x00\x00\x00\x01", 16);
+    (bytes, (const guint8 *) "\x00\x0d\x63test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x01", 16);
   
   g_assert (gzochid_sessionclient_client_protocol.can_dispatch (bytes, client));
 
@@ -96,7 +97,8 @@ test_client_can_dispatch_false ()
     g_object_new (GZOCHID_TYPE_SESSION_CLIENT, NULL);
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x0d\x63test\x00\x00\x00\x00\x00", 8);
+  g_byte_array_append
+    (bytes, (const guint8 *) "\x00\x0d\x63test\x00\x00\x00\x00\x00", 8);
 
   g_assert
     (! gzochid_sessionclient_client_protocol.can_dispatch (bytes, client));
@@ -113,7 +115,8 @@ test_client_dispatch_one_disconnect_to ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0d\x63test\x00\x00\x00\x00\x00\x00\x00\x00\x01", 16);
+    (bytes, (const guint8 *) "\x00\x0d\x63test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x01", 16);
   
   g_assert_cmpint
     (gzochid_sessionclient_client_protocol.dispatch (bytes, client), ==, 16);
@@ -132,8 +135,9 @@ test_client_dispatch_one_message_to ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x13\x65test\x00\x00\x00\x00\x00\x00\x00\x00\x01", 16);
-  g_byte_array_append (bytes, "\x00\x04""foo", 6);
+    (bytes, (const guint8 *) "\x00\x13\x65test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x01", 16);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x04""foo", 6);
   
   g_assert_cmpint
     (gzochid_sessionclient_client_protocol.dispatch (bytes, client), ==, 22);
@@ -152,9 +156,11 @@ test_client_dispatch_multiple ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0d\x63test\x00\x00\x00\x00\x00\x00\x00\x00\x01", 16);
+    (bytes, (const guint8 *) "\x00\x0d\x63test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x01", 16);
   g_byte_array_append
-    (bytes, "\x00\x0d\x63test\x00\x00\x00\x00\x00\x00\x00\x00\x02", 16);
+    (bytes, (const guint8 *) "\x00\x0d\x63test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x02", 16);
 
   g_assert_cmpint
     (gzochid_sessionclient_client_protocol.dispatch (bytes, client), ==, 32);

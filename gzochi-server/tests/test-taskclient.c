@@ -1,5 +1,5 @@
 /* test-taskclient.c: Tests for taskclient.c in gzochid.
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -514,7 +514,8 @@ test_complete_task (taskclient_fixture *fixture, gconstpointer user_data)
   
   g_private_set (&name_key, NULL);
   
-  g_byte_array_append (expected_arr, "\x00\x0d\x86test\x00", 8);
+  g_byte_array_append
+    (expected_arr, (const guint8 *) "\x00\x0d\x86test\x00", 8);
   gzochi_common_io_write_long (task_id, expected_arr->data, 8);
   g_byte_array_set_size (expected_arr, 16);
   
@@ -553,10 +554,12 @@ test_resubmit_tasks (taskclient_fixture *fixture, gconstpointer user_data)
   gzochid_data_set_binding_to_oid
     (fixture->app_context, binding_str, task_id, NULL);
   
-  g_byte_array_append (expected_arr, "\x00\x0d\x84test\x00", 8);
+  g_byte_array_append
+    (expected_arr, (const guint8 *) "\x00\x0d\x84test\x00", 8);
   gzochi_common_io_write_long (task_id, expected_arr->data, 8);
   g_byte_array_set_size (expected_arr, 16);
-  g_byte_array_append (expected_arr, "\x00\x05\x82test\x00", 8);
+  g_byte_array_append
+    (expected_arr, (const guint8 *) "\x00\x05\x82test\x00", 8);
 
   g_private_set (&name_key, "assigning");
 

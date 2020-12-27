@@ -1,5 +1,5 @@
 /* test-session.c: Test routines for session.c in gzochid.
- * Copyright (C) 2019 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -68,11 +68,13 @@ disconnected ()
 {
   gzochid_transaction_join (&test_participant, NULL);
   gzochid_transaction_mark_for_rollback (&test_participant, FALSE);
+  return SCM_BOOL_F;
 }
 
 static SCM
 received_message (SCM msg)
 {
+  return SCM_BOOL_F;
 }
 
 static void
@@ -432,7 +434,8 @@ forward_message_transactional (gpointer data)
   GzochidApplicationContext *context = data;
   gzochid_client_session *session = get_session (context, 2);
 
-  gzochid_client_session_send_message (context, session, "foo", 4);
+  gzochid_client_session_send_message
+    (context, session, (unsigned char *) "foo", 4);
 }
 
 static void

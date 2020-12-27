@@ -1,5 +1,5 @@
 /* test-channelserver-protocol.c: Test routines for channelserver-protocol.c.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -220,7 +220,8 @@ test_client_can_dispatch_true (channelserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0c\x76""foo\x00\x00\x00\x00\x00\x00\x00\x00\x01", 15);
+    (bytes, (const guint8 *) "\x00\x0c\x76""foo\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x01", 15);
 
   g_assert (wrapper_protocol.can_dispatch (bytes, fixture->client));
 
@@ -233,7 +234,7 @@ test_client_can_dispatch_false (channelserver_protocol_fixture *fixture,
 {
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x0c\x76""foo", 7);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x0c\x76""foo", 7);
 
   g_assert (! wrapper_protocol.can_dispatch (bytes, fixture->client));
 
@@ -247,8 +248,8 @@ test_client_dispatch_one_join (channelserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x15\x70test\x00\x00\x00\x00\x00\x00\x00\x00\x02"
-     "\x00\x00\x00\x00\x00\x00\x00\x03", 24);
+    (bytes, (const guint8 *) "\x00\x15\x70test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x02\x00\x00\x00\x00\x00\x00\x00\x03", 24);
 
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
@@ -266,8 +267,8 @@ test_client_dispatch_one_leave (channelserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x15\x72test\x00\x00\x00\x00\x00\x00\x00\x00\x02"
-     "\x00\x00\x00\x00\x00\x00\x00\x03", 24);
+    (bytes, (const guint8 *) "\x00\x15\x72test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x02\x00\x00\x00\x00\x00\x00\x00\x03", 24);
 
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
@@ -285,8 +286,8 @@ test_client_dispatch_one_relay_message (channelserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x12\x74""foo\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x04"
-     "bar", 21);
+    (bytes, (const guint8 *) "\x00\x12\x74""foo\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x02\x00\x04""bar", 21);
   
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
@@ -303,7 +304,8 @@ test_client_dispatch_one_close (channelserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0d\x76test\x00\x00\x00\x00\x00\x00\x00\x00\x02", 16);
+    (bytes, (const guint8 *) "\x00\x0d\x76test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x02", 16);
 
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
@@ -319,11 +321,11 @@ test_client_dispatch_multiple (channelserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x15\x70test\x00\x00\x00\x00\x00\x00\x00\x00\x02"
-     "\x00\x00\x00\x00\x00\x00\x00\x03", 24);
+    (bytes, (const guint8 *) "\x00\x15\x70test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x02\x00\x00\x00\x00\x00\x00\x00\x03", 24);
   g_byte_array_append
-    (bytes, "\x00\x15\x72test\x00\x00\x00\x00\x00\x00\x00\x00\x02"
-     "\x00\x00\x00\x00\x00\x00\x00\x03", 24);
+    (bytes, (const guint8 *) "\x00\x15\x72test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x02\x00\x00\x00\x00\x00\x00\x00\x03", 24);
 
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);

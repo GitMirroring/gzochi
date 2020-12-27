@@ -1,5 +1,5 @@
 /* test-protocol-common.c: Test routines for protocol-common.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -26,21 +26,24 @@ test_read_str ()
   size_t len = 0;
   
   g_assert_cmpstr
-    (gzochid_protocol_read_str ("foo\x00\x01\x02\x03", 8, &len), ==, "foo");
+    (gzochid_protocol_read_str
+     ((unsigned char *) "foo\x00\x01\x02\x03", 8, &len), ==, "foo");
   g_assert_cmpint (len, ==, 4);
 }
 
 static void
 test_read_str_error ()
 {
-  g_assert (gzochid_protocol_read_str ("foo", 3, NULL) == NULL);
+  g_assert (gzochid_protocol_read_str
+	    ((unsigned char *) "foo", 3, NULL) == NULL);
 }
 
 static void
 test_read_bytes ()
 {
   GBytes *expected = g_bytes_new_static ("\x01\x02\x03", 3);
-  GBytes *actual = gzochid_protocol_read_bytes ("\x00\x03\x01\x02\x03", 5);
+  GBytes *actual = gzochid_protocol_read_bytes
+    ((unsigned char *) "\x00\x03\x01\x02\x03", 5);
 
   g_assert (g_bytes_equal (expected, actual));
   
@@ -51,7 +54,8 @@ test_read_bytes ()
 static void
 test_read_bytes_error ()
 {
-  g_assert (gzochid_protocol_read_bytes ("\x00\x03\x01\0x02", 4) == NULL);
+  g_assert (gzochid_protocol_read_bytes
+	    ((unsigned char *) "\x00\x03\x01\0x02", 4) == NULL);
 }
 
 int

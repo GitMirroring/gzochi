@@ -1,5 +1,5 @@
 /* test-socket.c: Test routines for socket.c in gzochid.
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -206,7 +206,7 @@ test_reconnectable_socket_simple (test_socket_fixture *fixture,
 {
   gzochid_reconnectable_socket *rsock = gzochid_reconnectable_socket_new ();
 
-  gzochid_reconnectable_socket_write (rsock, "foo", 4);
+  gzochid_reconnectable_socket_write (rsock, (unsigned char *) "foo", 4);
   g_assert (!g_main_context_iteration
 	    (fixture->socket_server->main_context, FALSE));
 

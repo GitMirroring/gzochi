@@ -504,7 +504,8 @@ test_client_can_dispatch_true (metaserver_protocol_fixture *fixture,
 
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x18\x10\x02http://localhost:8080/", 27);
+  g_byte_array_append
+    (bytes, (const guint8 *) "\x00\x18\x10\x02http://localhost:8080/", 27);
 
   g_assert
     (gzochi_metad_metaserver_client_protocol.can_dispatch (bytes, client));
@@ -521,7 +522,7 @@ test_client_can_dispatch_false (metaserver_protocol_fixture *fixture,
 
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x18\x10\x02http", 9);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x18\x10\x02http", 9);
 
   g_assert
     (! gzochi_metad_metaserver_client_protocol.can_dispatch (bytes, client));
@@ -597,7 +598,7 @@ test_client_dispatch_one_login (metaserver_protocol_fixture *fixture,
   g_cond_init (&callback_data.cond);
   callback_data.handled = FALSE;
   
-  g_byte_array_append (bytes, "\x00\x02\x10\x02\x00", 5);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x02\x10\x02\x00", 5);
   pump_login (fixture->root_context, client, bytes, &callback_data);
   g_byte_array_unref (bytes);
   
@@ -632,7 +633,8 @@ test_client_dispatch_one_login_base_url (metaserver_protocol_fixture *fixture,
   g_cond_init (&callback_data.cond);
   callback_data.handled = FALSE;
   
-  g_byte_array_append (bytes, "\x00\x18\x10\x02http://localhost:8080/", 27);
+  g_byte_array_append
+    (bytes, (const guint8 *) "\x00\x18\x10\x02http://localhost:8080/", 27);
   pump_login (fixture->root_context, client, bytes, &callback_data);
   g_assert (callback_data.handled);
   
@@ -664,7 +666,8 @@ test_client_dispatch_one_channel (metaserver_protocol_fixture *fixture,
   GByteArray *input_bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (input_bytes, "\x00\x0c\x76""foo\x00\x00\x00\x00\x00\x00\x00\x00\x01", 15);
+    (input_bytes, (const guint8 *) "\x00\x0c\x76""foo\x00\x00\x00\x00\x00"
+     "\x00\x00\x00\x01", 15);
   gzochi_metad_metaserver_client_protocol.dispatch (input_bytes, client);  
   g_byte_array_unref (input_bytes);
   
@@ -684,7 +687,7 @@ test_client_dispatch_one_data (metaserver_protocol_fixture *fixture,
   GBytes *expected_bytes = g_bytes_new_static ("\x00\x04\x20""foo", 7);
   GByteArray *input_bytes = g_byte_array_new ();
 
-  g_byte_array_append (input_bytes, "\x00\x04\x20""foo", 7);
+  g_byte_array_append (input_bytes, (const guint8 *) "\x00\x04\x20""foo", 7);
   gzochi_metad_metaserver_client_protocol.dispatch (input_bytes, client);  
   g_byte_array_unref (input_bytes);
   
@@ -706,7 +709,8 @@ test_client_dispatch_one_session (metaserver_protocol_fixture *fixture,
   GByteArray *input_bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (input_bytes, "\x00\x0c\x60""foo\x00\x00\x00\x00\x00\x00\x00\x00\x01", 15);
+    (input_bytes, (const guint8 *) "\x00\x0c\x60""foo\x00\x00\x00\x00\x00"
+     "\x00\x00\x00\x01", 15);
   gzochi_metad_metaserver_client_protocol.dispatch (input_bytes, client);  
   g_byte_array_unref (input_bytes);
   
@@ -726,7 +730,8 @@ test_client_dispatch_one_task (metaserver_protocol_fixture *fixture,
   GBytes *expected_bytes = g_bytes_new_static ("\x00\x04\x80""foo\x00", 7);
   GByteArray *input_bytes = g_byte_array_new ();
 
-  g_byte_array_append (input_bytes, "\x00\x04\x80""foo\x00", 7);
+  g_byte_array_append
+    (input_bytes, (const guint8 *) "\x00\x04\x80""foo\x00", 7);
   gzochi_metad_metaserver_client_protocol.dispatch (input_bytes, client);  
   g_byte_array_unref (input_bytes);
   

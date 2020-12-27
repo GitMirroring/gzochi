@@ -1,5 +1,5 @@
 /* test-taskclient-protocol.c: Tests for taskclient-protocol.c in gzochid.
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -92,7 +92,7 @@ test_client_can_dispatch_true ()
   GzochidTaskClient *client = g_object_new (GZOCHID_TYPE_TASK_CLIENT, NULL);
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x05\x81test\x00", 8);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x05\x81test\x00", 8);
   
   g_assert (gzochid_taskclient_client_protocol.can_dispatch (bytes, client));
 
@@ -106,7 +106,7 @@ test_client_can_dispatch_false ()
   GzochidTaskClient *client = g_object_new (GZOCHID_TYPE_TASK_CLIENT, NULL);
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x05\x81test", 7);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x05\x81test", 7);
 
   g_assert
     (! gzochid_taskclient_client_protocol.can_dispatch (bytes, client));
@@ -121,7 +121,7 @@ test_client_dispatch_one_resubmit_tasks ()
   GzochidTaskClient *client = g_object_new (GZOCHID_TYPE_TASK_CLIENT, NULL);
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x05\x81test\x00", 8);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x05\x81test\x00", 8);
   
   g_assert_cmpint
     (gzochid_taskclient_client_protocol.dispatch (bytes, client), ==, 8);
@@ -138,7 +138,7 @@ test_client_dispatch_one_app_started ()
   GzochidTaskClient *client = g_object_new (GZOCHID_TYPE_TASK_CLIENT, NULL);
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x05\x83test\x00", 8);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x05\x83test\x00", 8);
   
   g_assert_cmpint
     (gzochid_taskclient_client_protocol.dispatch (bytes, client), ==, 8);
@@ -156,7 +156,8 @@ test_client_dispatch_one_assign_task ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0d\x85test\x00\x00\x00\x00\x00\x00\x00\x00\x7b", 16);
+    (bytes, (const guint8 *) "\x00\x0d\x85test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x7b", 16);
   
   g_assert_cmpint
     (gzochid_taskclient_client_protocol.dispatch (bytes, client), ==, 16);
@@ -174,7 +175,8 @@ test_client_dispatch_one_unassign_task ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0d\x87test\x00\x00\x00\x00\x00\x00\x00\x00\x7b", 16);
+    (bytes, (const guint8 *) "\x00\x0d\x87test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x7b", 16);
   
   g_assert_cmpint
     (gzochid_taskclient_client_protocol.dispatch (bytes, client), ==, 16);
@@ -192,9 +194,11 @@ test_client_dispatch_multiple ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0d\x85test\x00\x00\x00\x00\x00\x00\x00\x00\x7b", 16);
+    (bytes, (const guint8 *) "\x00\x0d\x85test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x7b", 16);
   g_byte_array_append
-    (bytes, "\x00\x0d\x87test\x00\x00\x00\x00\x00\x00\x00\x00\x7c", 16);
+    (bytes, (const guint8 *) "\x00\x0d\x87test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x7c", 16);
 
   g_assert_cmpint
     (gzochid_taskclient_client_protocol.dispatch (bytes, client), ==, 32);

@@ -64,7 +64,7 @@ static void *test_deserializer
 (GzochidApplicationContext *context, GByteArray *in, GError **err)
 {
   deserialized = TRUE;
-  return g_string_new_len (in->data, in->len);
+  return g_string_new_len ((const gchar *) in->data, in->len);
 }
 
 static void test_finalizer (GzochidApplicationContext *context, void *ptr)

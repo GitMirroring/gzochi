@@ -307,7 +307,8 @@ test_client_can_dispatch_true (dataserver_protocol_fixture *fixture,
 {
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x18\x10\x02http://localhost:8080/", 27);
+  g_byte_array_append
+    (bytes, (const guint8 *) "\x00\x18\x10\x02http://localhost:8080/", 27);
 
   g_assert (wrapper_protocol.can_dispatch (bytes, fixture->client));
 
@@ -320,7 +321,7 @@ test_client_can_dispatch_false (dataserver_protocol_fixture *fixture,
 {
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x18\x10\x02http", 9);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x18\x10\x02http", 9);
 
   g_assert (! wrapper_protocol.can_dispatch (bytes, fixture->client));
 
@@ -334,7 +335,7 @@ test_client_dispatch_one_reserve_oids (dataserver_protocol_fixture *fixture,
   char buf[18];
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x05\x20test", 8);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x05\x20test", 8);
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
 
@@ -358,7 +359,8 @@ test_client_dispatch_one_request_value (dataserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0f\x21test\x00oids\x00\x00\x00\x02""1", 18);
+    (bytes, (const guint8 *) "\x00\x0f\x21test\x00oids\x00\x00\x00\x02""1",
+     18);
   
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
@@ -382,7 +384,8 @@ test_client_dispatch_one_request_next_key
   char buf[22];
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x11\x22test\x00names\x00\x00\x04""foo", 20);
+  g_byte_array_append
+    (bytes, (const guint8 *) "\x00\x11\x22test\x00names\x00\x00\x04""foo", 20);
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
 
@@ -404,7 +407,8 @@ test_client_dispatch_one_release_key (dataserver_protocol_fixture *fixture,
 {
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x0e\x40test\x00oids\x00\x00\x02""1", 17);
+  g_byte_array_append
+    (bytes, (const guint8 *) "\x00\x0e\x40test\x00oids\x00\x00\x02""1", 17);
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
 
@@ -419,8 +423,8 @@ test_client_dispatch_one_release_range
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x19\x42test\x00names\x00\x00\x05""foo1\x00\x00\x05""foo2\x00",
-     28);
+    (bytes, (const guint8 *) "\x00\x19\x42test\x00names\x00\x00\x05"
+     "foo1\x00\x00\x05""foo2\x00", 28);
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
 
@@ -436,7 +440,8 @@ test_client_dispatch_one_begin_changeset (dataserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0d\x32test\x00\x00\x00\x00\x00\x00\x00\x00\x7b", 16);
+    (bytes, (const guint8 *) "\x00\x0d\x32test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x7b", 16);
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
 
@@ -450,13 +455,18 @@ test_client_dispatch_one_process_changeset
 {
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x47\x30test", 8);
-  g_byte_array_append (bytes, "\x00\x00\x00\x00\x00\x00\x00\x7b", 8);
-  g_byte_array_append (bytes, "\x00\x04", 2);
-  g_byte_array_append (bytes, "oids\x00\x00\x02""1\x00\x00\x00", 11);
-  g_byte_array_append (bytes, "oids\x00\x00\x02""2\x00\x00\x04""foo", 15);
-  g_byte_array_append (bytes, "names\x00\x00\x04""foo\x00\x00\x00", 14);
-  g_byte_array_append (bytes, "names\x00\x00\x04""bar\x00\x00\x02""3", 16);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x47\x30test", 8);
+  g_byte_array_append
+    (bytes, (const guint8 *) "\x00\x00\x00\x00\x00\x00\x00\x7b", 8);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x04", 2);
+  g_byte_array_append
+    (bytes, (const guint8 *) "oids\x00\x00\x02""1\x00\x00\x00", 11);
+  g_byte_array_append
+    (bytes, (const guint8 *) "oids\x00\x00\x02""2\x00\x00\x04""foo", 15);
+  g_byte_array_append
+    (bytes, (const guint8 *) "names\x00\x00\x04""foo\x00\x00\x00", 14);
+  g_byte_array_append
+    (bytes, (const guint8 *) "names\x00\x00\x04""bar\x00\x00\x02""3", 16);
 
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
@@ -479,7 +489,8 @@ test_client_dispatch_one_end_changeset (dataserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0d\x34test\x00\x00\x00\x00\x00\x00\x00\x00\x7b", 16);
+    (bytes, (const guint8 *) "\x00\x0d\x34test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x7b", 16);
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
 
@@ -494,9 +505,11 @@ test_client_dispatch_multiple (dataserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x11\x40test\x00names\x00""\x00\x04""foo", 20);
+    (bytes, (const guint8 *) "\x00\x11\x40test\x00names\x00""\x00\x04"
+     "foo", 20);
   g_byte_array_append
-    (bytes, "\x00\x11\x40test\x00names\x00""\x00\x04""bar", 20);
+    (bytes, (const guint8 *) "\x00\x11\x40test\x00names\x00""\x00\x04"
+     "bar", 20);
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
 

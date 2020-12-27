@@ -219,7 +219,7 @@ test_protocol_can_dispatch_true (taskserver_protocol_fixture *fixture,
 {
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x04\x80""foo\x00", 7);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x04\x80""foo\x00", 7);
 
   g_assert (wrapper_protocol.can_dispatch (bytes, fixture->client));
 
@@ -232,7 +232,7 @@ test_protocol_can_dispatch_false (taskserver_protocol_fixture *fixture,
 {
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x04\x80""foo", 6);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x04\x80""foo", 6);
 
   g_assert (! wrapper_protocol.can_dispatch (bytes, fixture->client));
 
@@ -245,7 +245,7 @@ test_protocol_dispatch_one_start_app (taskserver_protocol_fixture *fixture,
 {
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x04\x80""foo\x00", 7);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x04\x80""foo\x00", 7);
   
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
@@ -261,7 +261,7 @@ test_protocol_dispatch_one_complete_resubmission
 {
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x04\x82""foo\x00", 7);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x04\x82""foo\x00", 7);
   
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
@@ -278,7 +278,8 @@ test_protocol_dispatch_one_submit_task (taskserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0c\x84""foo\x00\x00\x00\x00\x00\x00\x00\x00\x7b", 15);
+    (bytes, (const guint8 *) "\x00\x0c\x84""foo\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x7b", 15);
   
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
@@ -295,7 +296,8 @@ test_protocol_dispatch_one_task_completed (taskserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0c\x86""foo\x00\x00\x00\x00\x00\x00\x00\x00\x7b", 15);
+    (bytes, (const guint8 *) "\x00\x0c\x86""foo\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x7b", 15);
   
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
@@ -312,7 +314,8 @@ test_protocol_dispatch_one_cancel_task (taskserver_protocol_fixture *fixture,
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0c\x88""foo\x00\x00\x00\x00\x00\x00\x00\x00\x7b", 15);
+    (bytes, (const guint8 *) "\x00\x0c\x88""foo\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x7b", 15);
   
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
@@ -328,8 +331,8 @@ test_protocol_dispatch_multiple (taskserver_protocol_fixture *fixture,
 {
   GByteArray *bytes = g_byte_array_new ();
 
-  g_byte_array_append (bytes, "\x00\x04\x80""foo\x00", 7);
-  g_byte_array_append (bytes, "\x00\x04\x82""foo\x00", 7);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x04\x80""foo\x00", 7);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x04\x82""foo\x00", 7);
   wrapper_protocol.dispatch (bytes, fixture->client);
   g_byte_array_unref (bytes);
 

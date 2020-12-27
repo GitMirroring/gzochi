@@ -1,5 +1,5 @@
 /* test-dataclient-protocol.c: Tests for dataclient-protocol.c in gzochid.
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -130,7 +130,8 @@ test_client_can_dispatch_true ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x11\x51test\x00oids\x00\x01\x00\x04""foo\x00", 20);
+    (bytes, (const guint8 *) "\x00\x11\x51test\x00oids\x00\x01\x00\x04"
+     "foo\x00", 20);
   
   g_assert (gzochid_dataclient_client_protocol.can_dispatch (bytes, client));
 
@@ -145,7 +146,7 @@ test_client_can_dispatch_false ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x11\x51test\x00oids\x00\x01\x00\x04", 16);
+    (bytes, (const guint8 *) "\x00\x11\x51test\x00oids\x00\x01\x00\x04", 16);
 
   g_assert (! gzochid_dataclient_client_protocol.can_dispatch (bytes, client));
 
@@ -160,8 +161,8 @@ test_client_dispatch_one_oids_response ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x0f\x50test\x00""\x00\x00\x00\x00\x00\x00\x00\x01\x00\x64",
-     18);
+    (bytes, (const guint8 *) "\x00\x0f\x50test\x00""\x00\x00\x00\x00\x00\x00"
+     "\x00\x01\x00\x64", 18);
   
   g_assert_cmpint
     (gzochid_dataclient_client_protocol.dispatch (bytes, client), ==, 18);
@@ -181,7 +182,8 @@ test_client_dispatch_one_value_response ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x12\x51test\x00names\x00\x01\x00\x04""foo\x00", 21);
+    (bytes, (const guint8 *) "\x00\x12\x51test\x00names\x00\x01\x00\x04"
+     "foo\x00", 21);
 
   g_assert_cmpint
     (gzochid_dataclient_client_protocol.dispatch (bytes, client), ==, 21);
@@ -200,7 +202,8 @@ test_client_dispatch_one_next_key_response ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x12\x52test\x00names\x00\x01\x00\x04""foo\x00", 21);
+    (bytes, (const guint8 *) "\x00\x12\x52test\x00names\x00\x01\x00\x04"
+     "foo\x00", 21);
 
   g_assert_cmpint
     (gzochid_dataclient_client_protocol.dispatch (bytes, client), ==, 21);
@@ -219,9 +222,11 @@ test_client_dispatch_multiple ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x12\x51test\x00names\x00\x01\x00\x04""foo\x00", 21);
+    (bytes, (const guint8 *) "\x00\x12\x51test\x00names\x00\x01\x00\x04"
+     "foo\x00", 21);
   g_byte_array_append
-    (bytes, "\x00\x12\x52test\x00names\x00\x01\x00\x04""bar\x00", 21);
+    (bytes, (const guint8 *) "\x00\x12\x52test\x00names\x00\x01\x00\x04"
+     "bar\x00", 21);
 
   g_assert_cmpint
     (gzochid_dataclient_client_protocol.dispatch (bytes, client), ==, 42);

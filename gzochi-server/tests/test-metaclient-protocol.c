@@ -178,7 +178,7 @@ test_client_dispatch_one_login_response ()
   g_cond_init (&callback_data.cond);
   callback_data.handled = FALSE;
   
-  g_byte_array_append (bytes, "\x00\x02\x11\x02\x00", 5);
+  g_byte_array_append (bytes, (const guint8 *) "\x00\x02\x11\x02\x00", 5);
   pump_login_response (client, bytes, &callback_data);
   g_assert (callback_data.handled);
 
@@ -200,7 +200,8 @@ test_client_dispatch_one_login_response_base_url ()
   g_cond_init (&callback_data.cond);
   callback_data.handled = FALSE;
   
-  g_byte_array_append (bytes, "\x00\x13\x11\x02http://127.0.0.1/", 22);
+  g_byte_array_append
+    (bytes, (const guint8 *) "\x00\x13\x11\x02http://127.0.0.1/", 22);
   pump_login_response (client, bytes, &callback_data);
   g_assert (callback_data.handled);
 
@@ -218,7 +219,8 @@ test_client_can_dispatch_true ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x11\x51test\x00oids\x00\x01\x00\x04""foo\x00", 20);
+    (bytes, (const guint8 *) "\x00\x11\x51test\x00oids\x00\x01\x00\x04"
+     "foo\x00", 20);
   
   g_assert (gzochid_metaclient_client_protocol.can_dispatch (bytes, client));
 
@@ -233,7 +235,7 @@ test_client_can_dispatch_false ()
   GByteArray *bytes = g_byte_array_new ();
 
   g_byte_array_append
-    (bytes, "\x00\x11\x51test\x00oids\x00\x01\x00\x04", 16);
+    (bytes, (const guint8 *) "\x00\x11\x51test\x00oids\x00\x01\x00\x04", 16);
 
   g_assert (! gzochid_metaclient_client_protocol.can_dispatch (bytes, client));
 

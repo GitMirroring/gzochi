@@ -1,5 +1,5 @@
 /* test-game-protocol.c: Test routines for game-protocol.c in gzochid.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -143,7 +143,7 @@ test_client_can_dispatch_true (game_protocol_fixture *fixture,
   
   GByteArray *byte_array = g_byte_array_new ();
 
-  g_byte_array_append (byte_array, "\000\001\020\000", 4);
+  g_byte_array_append (byte_array, (const guint8 *) "\000\001\020\000", 4);
 
   g_assert
     (gzochid_game_client_protocol.can_dispatch (byte_array, client));
@@ -162,7 +162,7 @@ test_client_can_dispatch_false (game_protocol_fixture *fixture,
   
   g_assert (! gzochid_game_client_protocol.can_dispatch (byte_array, client));
 
-  g_byte_array_append (byte_array, "\000\001\001", 3);
+  g_byte_array_append (byte_array, (const guint8 *) "\000\001\001", 3);
 
   g_assert (! gzochid_game_client_protocol.can_dispatch (byte_array, client));
 
@@ -179,7 +179,8 @@ test_client_dispatch_one (game_protocol_fixture *fixture,
   unsigned int bytes_dispatched = 0;
   GByteArray *byte_array = g_byte_array_new ();
 
-  g_byte_array_append (byte_array, "\x00\x03\x31\x01\x02\0x03", 6);
+  g_byte_array_append
+    (byte_array, (const guint8 *) "\x00\x03\x31\x01\x02\0x03", 6);
   
   bytes_dispatched = gzochid_game_client_protocol.dispatch (byte_array, client);
   
@@ -198,8 +199,10 @@ test_client_dispatch_multiple (game_protocol_fixture *fixture,
   unsigned int bytes_dispatched = 0;
   GByteArray *byte_array = g_byte_array_new ();
 
-  g_byte_array_append (byte_array, "\x00\x03\x31\x01\x02\0x03", 6);
-  g_byte_array_append (byte_array, "\x00\x03\x31\x04\x05\0x06", 6);
+  g_byte_array_append
+    (byte_array, (const guint8 *) "\x00\x03\x31\x01\x02\0x03", 6);
+  g_byte_array_append
+    (byte_array, (const guint8 *) "\x00\x03\x31\x04\x05\0x06", 6);
   
   bytes_dispatched = gzochid_game_client_protocol.dispatch (byte_array, client);
   

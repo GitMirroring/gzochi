@@ -1,5 +1,5 @@
 /* test-password_file.c: Test routines for the password file auth plugin.
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -111,7 +111,8 @@ test_authenticate ()
   g_hash_table_insert (passwords, "foo", "bar");
 
   gzochid_auth_init_plugin (plugin);
-  identity = plugin->info->authenticate ("foo\0bar", 7, passwords, &error);
+  identity = plugin->info->authenticate
+    ((unsigned char *) "foo\0bar", 7, passwords, &error);
   g_assert (identity != NULL);
   g_assert_no_error (error);
   
@@ -130,8 +131,8 @@ test_authenticate_fail ()
   gzochid_auth_plugin *plugin = malloc (sizeof (gzochid_auth_plugin));
 
   gzochid_auth_init_plugin (plugin);
-  g_assert 
-    (plugin->info->authenticate ("foo\0bar", 7, passwords, &error) == NULL);
+  g_assert (plugin->info->authenticate
+	    ((unsigned char *) "foo\0bar", 7, passwords, &error) == NULL);
   g_assert_no_error (error);
 
   free (plugin);
@@ -146,8 +147,8 @@ test_authenticate_error ()
   gzochid_auth_plugin *plugin = malloc (sizeof (gzochid_auth_plugin));
 
   gzochid_auth_init_plugin (plugin);
-  g_assert 
-    (plugin->info->authenticate ("foobar", 6, passwords, &error) == NULL);
+  g_assert (plugin->info->authenticate
+	    ((unsigned char *) "foobar", 6, passwords, &error) == NULL);
   g_assert_error 
     (error, GZOCHID_AUTH_PLUGIN_ERROR, GZOCHID_AUTH_PLUGIN_ERROR_AUTH);
   g_clear_error (&error);
