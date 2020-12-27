@@ -20,7 +20,8 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
+#include <sys/types.h>
+#include <sys/socket.h>
 
 #include "data-protocol.h"
 #include "dataserver.h"
@@ -260,9 +261,9 @@ static void
 dataserver_protocol_fixture_set_up (dataserver_protocol_fixture *fixture,
 				    gconstpointer user_data)
 {
-  int pipefd[2] = { 0 };
-  int pipe_fd = pipe (pipefd);
-  GIOChannel *write_channel = g_io_channel_unix_new (pipefd[1]);
+  int socketfd[2] = { 0 };
+  int socket_fd = socketpair (PF_LOCAL, SOCK_STREAM, 0, socketfd);
+  GIOChannel *write_channel = g_io_channel_unix_new (socketfd[1]);
   metaserver_wrapper_client *wrapper_client =
     malloc (sizeof (metaserver_wrapper_client));
   gzochid_client_socket *client_socket = gzochid_client_socket_new
@@ -273,7 +274,7 @@ dataserver_protocol_fixture_set_up (dataserver_protocol_fixture *fixture,
   fixture->dataserver = gzochid_resolver_require
     (GZOCHI_METAD_TYPE_DATA_SERVER, NULL);
 
-  fixture->read_channel = g_io_channel_unix_new (pipefd[0]);
+  fixture->read_channel = g_io_channel_unix_new (socketfd[0]);
   fixture->write_channel = write_channel;
   fixture->client = wrapper_client;
   

@@ -1,5 +1,5 @@
 /* test-sessionserver-protocol.c: Test routines for sessionserver-protocol.c.
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -15,12 +15,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <fcntl.h>
 #include <glib.h>
 #include <glib-object.h>
 #include <stddef.h>
 #include <stdlib.h>
-#include <unistd.h>
+#include <sys/types.h>
+#include <sys/socket.h>
 
 #include "resolver.h"
 #include "sessionserver-protocol.h"
@@ -170,9 +170,9 @@ static void
 sessionserver_protocol_fixture_set_up (sessionserver_protocol_fixture *fixture,
 				       gconstpointer user_data)
 {
-  int pipefd[2] = { 0 };
-  int pipe_fd = pipe (pipefd);
-  GIOChannel *write_channel = g_io_channel_unix_new (pipefd[1]);
+  int socketfd[2] = { 0 };
+  int socket_fd = socketpair (PF_LOCAL, SOCK_STREAM, 0, socketfd);
+  GIOChannel *write_channel = g_io_channel_unix_new (socketfd[1]);
   metaserver_wrapper_client *wrapper_client =
     malloc (sizeof (metaserver_wrapper_client));
   gzochid_client_socket *client_socket = gzochid_client_socket_new
@@ -183,7 +183,7 @@ sessionserver_protocol_fixture_set_up (sessionserver_protocol_fixture *fixture,
   fixture->sessionserver = gzochid_resolver_require
     (GZOCHI_METAD_TYPE_SESSION_SERVER, NULL);
 
-  fixture->read_channel = g_io_channel_unix_new (pipefd[0]);
+  fixture->read_channel = g_io_channel_unix_new (socketfd[0]);
   fixture->write_channel = write_channel;
   fixture->client = wrapper_client;
 

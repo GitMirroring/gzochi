@@ -442,14 +442,13 @@ metaserver_protocol_fixture_set_up (metaserver_protocol_fixture *fixture,
   _gzochid_server_socket_getsockname (fixture->server_socket, &addr, &addrlen);
   connect (socket_fd, &addr, addrlen);
 
-  g_assert (g_main_context_iteration
-	    (fixture->socket_server->main_context, TRUE));
+  while (g_main_context_iteration
+	 (fixture->socket_server->main_context, FALSE));
 
   g_assert (fixture->client_socket != NULL);
-
+  
   fixture->socket_channel = g_io_channel_unix_new (socket_fd);
   g_io_channel_set_encoding (fixture->socket_channel, NULL, NULL);
-  g_io_channel_set_flags (fixture->socket_channel, G_IO_FLAG_NONBLOCK, NULL);
 }
 
 static void
@@ -574,10 +573,18 @@ pump_login (GzochiMetadRootContext *root_context,
   
   gzochi_metad_metaserver_client_protocol.dispatch (bytes, client);
 
-  g_cond_wait_until
-    (&callback_data->cond, &callback_data->mutex,
-     g_get_monotonic_time () + 100000);
-  g_mutex_unlock (&callback_data->mutex);
+  while (TRUE)
+    {
+      g_cond_wait_until
+	(&callback_data->cond, &callback_data->mutex,
+	 g_get_monotonic_time () + 100000);
+
+      if (callback_data->handled)
+	{
+	  g_mutex_unlock (&callback_data->mutex);
+	  break;
+	}
+    }
 
   gzochid_event_loop_stop (event_loop);
   g_object_unref (event_loop);
@@ -592,7 +599,9 @@ test_client_dispatch_one_login (metaserver_protocol_fixture *fixture,
   
   char buf[27];
   GByteArray *bytes = g_byte_array_new ();
+  GError *err = NULL;
   struct callback_data callback_data;
+  size_t total_bytes = 0;
 
   g_mutex_init (&callback_data.mutex);
   g_cond_init (&callback_data.cond);
@@ -605,12 +614,22 @@ test_client_dispatch_one_login (metaserver_protocol_fixture *fixture,
   g_assert (callback_data.handled);
   g_mutex_clear (&callback_data.mutex);
   g_cond_clear (&callback_data.cond);
-  
-  g_main_context_iteration (fixture->socket_server->main_context, FALSE);
-  
-  g_assert_cmpint
-    (g_io_channel_read_chars (fixture->socket_channel, buf, 27, NULL, NULL), ==,
-     G_IO_STATUS_NORMAL);
+
+  while (g_main_context_iteration
+	 (fixture->socket_server->main_context, FALSE));
+
+  while (total_bytes < 27)
+    {
+      size_t bytes_read = 0;
+      size_t remaining_bytes = 27 - total_bytes;
+
+      g_io_channel_read_chars
+	(fixture->socket_channel, buf + total_bytes, remaining_bytes,
+	 &bytes_read, &err);
+
+      g_assert_no_error (err);
+      total_bytes += bytes_read;
+    }
 
   g_assert (memcmp (buf, "\x00\x18\x11\x02http://localhost:8081/", 27) == 0);
   g_assert (channelserver_connected_flag);
@@ -627,7 +646,9 @@ test_client_dispatch_one_login_base_url (metaserver_protocol_fixture *fixture,
   
   char buf[27];
   GByteArray *bytes = g_byte_array_new ();
+  GError *err = NULL;
   struct callback_data callback_data;
+  size_t total_bytes = 0;
 
   g_mutex_init (&callback_data.mutex);
   g_cond_init (&callback_data.cond);
@@ -642,11 +663,21 @@ test_client_dispatch_one_login_base_url (metaserver_protocol_fixture *fixture,
   g_cond_clear (&callback_data.cond);
   g_byte_array_unref (bytes);
   
-  g_main_context_iteration (fixture->socket_server->main_context, FALSE);
+  while (g_main_context_iteration
+	 (fixture->socket_server->main_context, FALSE));
   
-  g_assert_cmpint
-    (g_io_channel_read_chars (fixture->socket_channel, buf, 27, NULL, NULL), ==,
-     G_IO_STATUS_NORMAL);
+  while (total_bytes < 27)
+    {
+      size_t bytes_read = 0;
+      size_t remaining_bytes = 27 - total_bytes;
+
+      g_io_channel_read_chars
+	(fixture->socket_channel, buf + total_bytes, remaining_bytes,
+	 &bytes_read, &err);
+
+      g_assert_no_error (err);
+      total_bytes += bytes_read;
+    }
 
   g_assert(memcmp (buf, "\x00\x18\x11\x02http://localhost:8081/", 27) == 0);
   g_assert (channelserver_connected_flag);
