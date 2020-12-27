@@ -377,7 +377,7 @@ gzochi_metad_dataserver_request_value (GzochiMetadDataServer *server,
       size_t data_len = 0;
       gzochid_storage_transaction *transaction = app_store->store->iface
 	->transaction_begin (app_store->store->storage_context);
-      char *data = app_store->store->iface->transaction_get
+      unsigned char *data = app_store->store->iface->transaction_get
 	(transaction, store, (char *) g_bytes_get_data (key, NULL),
 	 g_bytes_get_size (key), &data_len);
 
@@ -654,7 +654,7 @@ gzochi_metad_dataserver_end_changeset (GzochiMetadDataServer *server,
 	       (transaction, store,
 		(char *) g_bytes_get_data (change.key, NULL),
 		g_bytes_get_size (change.key),
-		(char *) g_bytes_get_data (change.data, NULL),
+		(unsigned char *) g_bytes_get_data (change.data, NULL),
 		g_bytes_get_size (change.data));
 
 	if (transaction->rollback)

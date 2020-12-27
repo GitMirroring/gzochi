@@ -742,7 +742,7 @@ migrate_object (struct migration *m, guint64 oid)
 
   gzochid_storage_transaction *tx = NULL;
   guint64 encoded_oid = gzochid_util_encode_oid (oid);
-  char *val = NULL;
+  unsigned char *val = NULL;
 
   args[0] = m;
   args[1] = &oid;
@@ -756,7 +756,8 @@ migrate_object (struct migration *m, guint64 oid)
   if (val == NULL)
     {
       app_store->iface->transaction_put
-	(tx, m->visited_oids, (char *) &encoded_oid, sizeof (guint64), "", 1);
+	(tx, m->visited_oids, (char *) &encoded_oid, sizeof (guint64),
+	 (unsigned char *) "", 1);
       if (gzochid_transaction_execute (migrate_object_tx, args) 
 	  != GZOCHID_TRANSACTION_SUCCESS && !m->explicit_rollback)
 	{
@@ -833,7 +834,7 @@ run_migration (struct migration *m)
 		->transaction_begin (app_store->storage_context);
 
 	      size_t oid_len = 0;
-	      char *oid_bytes = NULL;
+	      unsigned char *oid_bytes = NULL;
 	      guint64 encoded_oid = 0;
 	      
 	      oid_bytes = app_store->iface->transaction_get 

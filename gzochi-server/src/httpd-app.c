@@ -1,5 +1,5 @@
 /* httpd-app.c: Handler implementations for the gzochid admin web console
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -142,7 +142,7 @@ gzochid_server_state_free (gzochid_server_state *state)
 
 struct data_state 
 {
-  char *data; /* The raw serialized object bytes. */
+  unsigned char *data; /* The raw serialized object bytes. */
   int data_offset; /* The current offset within the object bytes. */
   int data_length; /* the object length. */
 
@@ -613,7 +613,7 @@ render_oid (const GMatchInfo *match_info, gzochid_http_response_sink *sink,
   gzochid_application_store *store = NULL;
   gzochid_storage_transaction *tx = NULL;
   guint64 oid = gzochid_util_encode_oid (g_ascii_strtoull (oid_str, NULL, 10)); 
-  char *data = NULL;
+  unsigned char *data = NULL;
 
   g_object_get (app_context, "app-store", &store, NULL);
 

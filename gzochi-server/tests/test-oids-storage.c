@@ -1,5 +1,5 @@
 /* test-oids-storage.c: Test routines for oids.c in gzochid.
- * Copyright (C) 2018 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -63,7 +63,7 @@ get_oid_block_counter (test_oids_storage *fixture)
   gzochid_storage_transaction *transaction =
     fixture->interface->transaction_begin (fixture->context);
   
-  char *value_bytes = fixture->interface->transaction_get
+  unsigned char *value_bytes = fixture->interface->transaction_get
     (transaction, fixture->meta, key, 1, NULL);
 
   memcpy (&value, value_bytes, sizeof (guint64));
@@ -104,7 +104,8 @@ test_oids_storage_reserve_next (test_oids_storage *fixture,
     fixture->interface->transaction_begin (fixture->context);
 
   fixture->interface->transaction_put
-    (transaction, fixture->meta, key, 1, (char *) &value, sizeof (guint64));
+    (transaction, fixture->meta, key, 1, (unsigned char *) &value,
+     sizeof (guint64));
 
   fixture->interface->transaction_prepare (transaction);
   fixture->interface->transaction_commit (transaction);

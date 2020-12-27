@@ -1,5 +1,5 @@
 /* bdb.c: Database storage routines for gzochid (Berkeley DB)
- * Copyright (C) 2019 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -268,7 +268,7 @@ transaction_prepare (gzochid_storage_transaction *tx)
 {
 }
 
-static char *
+static unsigned char *
 transaction_get_internal (gzochid_storage_transaction *tx, 
 			  gzochid_storage_store *store, char *key, 
 			  size_t key_len, size_t *len, gboolean write_lock)
@@ -308,14 +308,14 @@ transaction_get_internal (gzochid_storage_transaction *tx,
     }
 }
 
-static char *
+static unsigned char *
 transaction_get (gzochid_storage_transaction *tx, gzochid_storage_store *store,
 		 char *key, size_t key_len, size_t *len)
 {
   return transaction_get_internal (tx, store, key, key_len, len, FALSE);
 }
 
-static char *
+static unsigned char *
 transaction_get_for_update (gzochid_storage_transaction *tx, 
 			    gzochid_storage_store *store, char *key, 
 			    size_t key_len, size_t *len)
@@ -325,7 +325,8 @@ transaction_get_for_update (gzochid_storage_transaction *tx,
 
 static void 
 transaction_put (gzochid_storage_transaction *tx, gzochid_storage_store *store,
-		 char *key, size_t key_len, char *data, size_t data_len)
+		 char *key, size_t key_len, unsigned char *data,
+		 size_t data_len)
 {
   DB *db = store->database;
   DB_TXN *txn = tx->txn;

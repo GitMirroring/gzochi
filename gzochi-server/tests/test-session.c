@@ -102,7 +102,7 @@ persist_callback (GzochidApplicationContext *context,
   tx = app_store->iface->transaction_begin (app_store->storage_context);
   app_store->iface->transaction_put
     (tx, app_store->oids, (char *) &encoded_oid, sizeof (guint64),
-     (char *) callback_str->data, callback_str->len);
+     callback_str->data, callback_str->len);
   app_store->iface->transaction_prepare (tx);
   app_store->iface->transaction_commit (tx);
 
@@ -163,13 +163,13 @@ create_session (GzochidApplicationContext *context,
   
   app_store->iface->transaction_put
     (tx, app_store->oids, (char *) &encoded_session_oid, sizeof (guint64),
-     (char *) serialized_session->data, serialized_session->len);
+     serialized_session->data, serialized_session->len);
 
   g_string_append_printf (binding, "%" G_GUINT64_FORMAT, session_oid);
   
   app_store->iface->transaction_put
-    (tx, app_store->names, binding->str, 12, (char *) &encoded_session_oid,
-     sizeof (guint64));
+    (tx, app_store->names, binding->str, 12,
+     (unsigned char *) &encoded_session_oid, sizeof (guint64));
 
   app_store->iface->transaction_prepare (tx);
   app_store->iface->transaction_commit (tx);

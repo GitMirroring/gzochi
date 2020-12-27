@@ -1,5 +1,5 @@
 /* storage-dataclient.c: Dataclient-based caching storage engine for gzochid
- * Copyright (C) 2017 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -2687,7 +2687,7 @@ purge_key (gpointer data, gpointer user_data)
   size_t key_len = 0;
   const unsigned char *key = g_bytes_get_data
     (purgeable_key->qualified_key->key, &key_len);
-  char *value = environment->delegate_iface->transaction_get
+  unsigned char *value = environment->delegate_iface->transaction_get
     (delegate_tx, database->delegate_store, (char *) key, key_len, NULL);
 
   /* The value may have naturally been removed from the store; or it may never
@@ -3040,7 +3040,7 @@ is_deleted (gzochid_storage_transaction *tx, gzochid_storage_store *store,
   longer needed.
 */
 
-static char *
+static unsigned char *
 get_internal (gzochid_storage_transaction *tx, gzochid_storage_store *store,
 	      char *key, size_t key_len, size_t *value_len, gboolean for_write)
 {
@@ -3050,7 +3050,7 @@ get_internal (gzochid_storage_transaction *tx, gzochid_storage_store *store,
       dataclient_environment *environment = tx->context->environment;
       dataclient_database *database = store->database;
 
-      char *store_value = NULL;
+      unsigned char *store_value = NULL;
       size_t store_value_len = 0;
       
       if (is_deleted (tx, store, key, key_len))
@@ -3087,7 +3087,7 @@ get_internal (gzochid_storage_transaction *tx, gzochid_storage_store *store,
 	  
 	  if (cache_timestamp > store_timestamp)
 	    {
-	      char *ret = (char *) get_value_from_cache
+	      unsigned char *ret = get_value_from_cache
 		(environment, &qualified_key, value_len);
 
 	      if (store_value != NULL)
@@ -3103,7 +3103,8 @@ get_internal (gzochid_storage_transaction *tx, gzochid_storage_store *store,
 	      if (store_value != NULL)
 		{
 		  size_t ret_value_len = store_value_len - 8;
-		  char *ret = g_memdup (store_value + 8, ret_value_len);
+		  unsigned char *ret = g_memdup
+		    (store_value + 8, ret_value_len);
 		  
 		  if (value_len != NULL)
 		    *value_len = ret_value_len;
@@ -3121,7 +3122,7 @@ get_internal (gzochid_storage_transaction *tx, gzochid_storage_store *store,
 
 /* Returns the value for the specified key or `NULL' if none exists. */
 
-static char *
+static unsigned char *
 transaction_get (gzochid_storage_transaction *tx, gzochid_storage_store *store,
 		 char *key, size_t key_len, size_t *value_len)
 {
@@ -3131,7 +3132,7 @@ transaction_get (gzochid_storage_transaction *tx, gzochid_storage_store *store,
 /* Returns the value for the specified key or `NULL' if none exists. If the key
    is found, a write lock is established on it before this function returns. */
 
-static char *
+static unsigned char *
 transaction_get_for_update (gzochid_storage_transaction *tx,
 			    gzochid_storage_store *store, char *key,
 			    size_t key_len, size_t *value_len)
@@ -3143,7 +3144,8 @@ transaction_get_for_update (gzochid_storage_transaction *tx,
 
 static void
 transaction_put (gzochid_storage_transaction *tx, gzochid_storage_store *store,
-		 char *key, size_t key_len, char *value, size_t value_len)
+		 char *key, size_t key_len, unsigned char *value,
+		 size_t value_len)
 {
   if (ensure_lock (tx, store, key, key_len, TRUE))
     {
@@ -3158,7 +3160,7 @@ transaction_put (gzochid_storage_transaction *tx, gzochid_storage_store *store,
       
       environment->delegate_iface->transaction_put
 	(dataclient_tx->delegate_tx, database->delegate_store, key, key_len,
-	 (char *) prefixed_value, value_len + 8);
+	 prefixed_value, value_len + 8);
 
       free (prefixed_value);
       

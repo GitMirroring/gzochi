@@ -1,5 +1,5 @@
 /* gzochi-dump.c: Utility for exporting data from game application databases
- * Copyright (C) 2015 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -42,7 +42,8 @@ dump_header (FILE *to)
 }
 
 static void
-dump_key_value (char *k, size_t k_len, char *v, size_t v_len, FILE *to)
+dump_key_value (char *k, size_t k_len, unsigned char *v, size_t v_len,
+		FILE *to)
 {
   int i = 0;
 
@@ -75,7 +76,7 @@ dump_store (gzochid_storage_engine_interface *iface,
       size_t old_key_len = key_len;
 
       size_t value_len = 0;
-      char *value = iface->transaction_get 
+      unsigned char *value = iface->transaction_get 
 	(tx, store, key, key_len, &value_len);
 
       dump_key_value (key, key_len, value, value_len, to);

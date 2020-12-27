@@ -1,5 +1,5 @@
 /* test-storage-mem.c: Test routines for storage-mem.c in gzochid.
- * Copyright (C) 2016 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -85,7 +85,7 @@ static void
 test_storage_mem_tx_put_get_commit_get
 (struct test_storage_fixture *fixture, gconstpointer user_data)
 {
-  char *value = NULL;
+  unsigned char *value = NULL;
   size_t value_len = 0;
 
   gzochid_storage_transaction *tx = 
@@ -120,7 +120,7 @@ static void
 test_storage_mem_tx_put_rollback_get
 (struct test_storage_fixture *fixture, gconstpointer user_data)
 {
-  char *value = NULL;
+  unsigned char *value = NULL;
   size_t value_len = 0;
 
   gzochid_storage_transaction *tx = 
@@ -151,7 +151,7 @@ test_storage_mem_tx_delete_get_commit_get
 (struct test_storage_fixture *fixture, gconstpointer user_data)
 {
   int ret = 0;
-  char *value = NULL;
+  unsigned char *value = NULL;
   size_t value_len = 0;
 
   gzochid_storage_transaction *tx = 
@@ -281,7 +281,7 @@ deadlock_simple_thread_1 (gpointer data)
   gzochid_storage_transaction *tx1 = 
     gzochid_storage_engine_interface_mem.transaction_begin 
     (fixture->base_fixture->context);
-  char *value1 = gzochid_storage_engine_interface_mem.transaction_get 
+  unsigned char *value1 = gzochid_storage_engine_interface_mem.transaction_get 
     (tx1, fixture->base_fixture->store, "\001", 1, NULL);
 
   free (value1);
@@ -307,7 +307,7 @@ deadlock_simple_thread_2 (gpointer data)
   gzochid_storage_transaction *tx2 = 
     gzochid_storage_engine_interface_mem.transaction_begin 
     (fixture->base_fixture->context);
-  char *value2 = gzochid_storage_engine_interface_mem.transaction_get 
+  unsigned char *value2 = gzochid_storage_engine_interface_mem.transaction_get 
     (tx2, fixture->base_fixture->store, "\047", 1, NULL);
 
   free (value2);
@@ -377,7 +377,7 @@ test_storage_mem_tx_split_root
   char c = 0;
   char buf[1024];
   
-  char *value = NULL;
+  unsigned char *value = NULL;
   size_t value_len = 0;
   gzochid_storage_transaction *tx = 
     gzochid_storage_engine_interface_mem.transaction_begin (fixture->context);

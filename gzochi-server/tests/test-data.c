@@ -1,5 +1,5 @@
 /* test-data.c: Test routines for data.c in gzochid.
- * Copyright (C) 2019 Julian Graham
+ * Copyright (C) 2020 Julian Graham
  *
  * gzochi is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -186,7 +186,8 @@ test_data_reference_finalize ()
     (app_store->storage_context);
 
   gzochid_storage_engine_interface_mem.transaction_put 
-    (tx, app_store->oids, (char *) &zero, sizeof (guint64), "foo", 4);
+    (tx, app_store->oids, (char *) &zero, sizeof (guint64),
+     (unsigned char *) "foo", 4);
 
   gzochid_storage_engine_interface_mem.transaction_prepare (tx);  
   gzochid_storage_engine_interface_mem.transaction_commit (tx);  
