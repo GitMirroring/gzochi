@@ -501,6 +501,7 @@ gzochid_client_socket_unref (gzochid_client_socket *sock)
 	  g_source_unref (sock->write_source);
 	}
       
+      g_byte_array_unref (sock->send_buffer);
       g_mutex_unlock (&sock->sock_mutex);
       
       if (sock->read_source != NULL)
@@ -516,7 +517,6 @@ gzochid_client_socket_unref (gzochid_client_socket *sock)
       g_mutex_clear (&sock->sock_mutex);
 
       g_byte_array_unref (sock->recv_buffer);
-      g_byte_array_unref (sock->send_buffer);
 
       g_free (sock->connection_description);
 
