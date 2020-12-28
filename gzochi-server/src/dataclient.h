@@ -143,4 +143,8 @@ void gzochid_dataclient_received_value
 void gzochid_dataclient_received_next_key
 (GzochidDataClient *, gzochid_data_response *);
 
+/* Notify the client that it has been disconnected from the data server. */
+
+void gzochid_dataclient_disconnected (GzochidDataClient *);
+
 #endif /* GZOCHID_DATACLIENT_H */

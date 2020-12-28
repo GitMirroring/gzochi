@@ -123,6 +123,13 @@ gzochid_dataclient_received_next_key (GzochidDataClient *client,
 		      (char *) g_bytes_get_data (response->data, NULL)));
 }
 
+void
+gzochid_dataclient_disconnected (GzochidDataClient *client)
+{
+  client->activity_log = g_list_append
+    (client->activity_log, strdup("DISCONNECTED"));
+}
+
 static void
 test_client_can_dispatch_true ()
 {
@@ -240,6 +247,17 @@ test_client_dispatch_multiple ()
   g_object_unref (client);
 }
 
+static void
+test_client_error_simple ()
+{
+  GzochidDataClient *client = g_object_new (GZOCHID_TYPE_DATA_CLIENT, NULL);
+
+  gzochid_dataclient_client_protocol.error (client);
+  g_assert_cmpstr (client->activity_log->data, ==, "DISCONNECTED");
+
+  g_object_unref (client);
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -266,6 +284,7 @@ main (int argc, char *argv[])
      test_client_dispatch_one_next_key_response);
 
   g_test_add_func ("/client/dispatch/multiple", test_client_dispatch_multiple);
+  g_test_add_func ("/client/error/simple", test_client_error_simple);
   
   return g_test_run ();
 }
