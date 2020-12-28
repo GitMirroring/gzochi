@@ -884,6 +884,22 @@ sessions, can be used any place in game application code that
 supports managed records. @xref{gzochi channel}, for more 
 information.
 
+Note that the container's two message delivery services (channels
+and sessions, described in the previous section) operate
+independently with respect to message ordering. That is to say,
+a given session will receive messages in the order they were sent by
+the server; and a session that belongs to a given channel will
+receive messages in the order they were sent to the channel. But the
+container does not establish a global ordering across these two
+services. So if the server sends two messages to a channel to
+which some session belongs, and subsequently sends another message
+directly to that same session, the client may receive those messages
+in ``interleaved'' order---meaning, for example, that the client may
+receive the first channel message, followed by the direct session
+message, followed by the second channel message, even though that
+ordering does not correspond to the global sequential order in which
+the messages were sent.
+
 @node Task scheduling
 @section Task scheduling
 
