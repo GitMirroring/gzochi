@@ -35,6 +35,8 @@
 struct _GzochiMetadDataServer
 {
   GObject parent_instance;
+
+  gboolean set_error;
 };
 
 G_DEFINE_TYPE (GzochiMetadDataServer, gzochi_metad_data_server, G_TYPE_OBJECT);
@@ -47,6 +49,12 @@ gzochi_metad_data_server_class_init (GzochiMetadDataServerClass *klass)
 static void
 gzochi_metad_data_server_init (GzochiMetadDataServer *self)
 {
+}
+
+GQuark
+gzochi_metad_dataserver_error_quark ()
+{
+  return g_quark_from_static_string ("gzochi-metad-dataserver-error-quark");
 }
 
 static GList *activity_log = NULL;
@@ -195,7 +203,11 @@ gzochi_metad_dataserver_end_changeset (GzochiMetadDataServer *dataserver,
 {
   activity_log = g_list_append
     (activity_log, g_strdup_printf ("END CHANGESET/%s/%" G_GUINT64_FORMAT, app,
-				    changeset_id)); 
+				    changeset_id));
+
+  if (dataserver->set_error)
+    g_set_error (err, GZOCHI_METAD_DATASERVER_ERROR,
+		 GZOCHI_METAD_DATASERVER_ERROR_FAILED, "An error occurred");
 }
 
 struct _metaserver_wrapper_client
@@ -256,6 +268,16 @@ struct _dataserver_protocol_fixture
 };
 
 typedef struct _dataserver_protocol_fixture dataserver_protocol_fixture;
+
+static gboolean
+ignore_warnings (const gchar *log_domain, GLogLevelFlags log_level,
+                 const gchar *message, gpointer user_data)
+{
+  if (log_level & G_LOG_LEVEL_CRITICAL
+      || log_level & G_LOG_LEVEL_WARNING)
+    return FALSE;
+  else return log_level & G_LOG_FLAG_FATAL;
+}
 
 static void
 dataserver_protocol_fixture_set_up (dataserver_protocol_fixture *fixture,
@@ -500,6 +522,28 @@ test_client_dispatch_one_end_changeset (dataserver_protocol_fixture *fixture,
 }
 
 static void
+test_client_dispatch_one_end_changeset_failure
+(dataserver_protocol_fixture *fixture, gconstpointer user_data)
+{
+  char buf[1];
+  GByteArray *bytes = g_byte_array_new ();
+
+  g_byte_array_append
+    (bytes, (const guint8 *) "\x00\x0d\x34test\x00\x00\x00\x00\x00\x00\x00"
+     "\x00\x7b", 16);
+
+  fixture->dataserver->set_error = TRUE;
+  g_test_log_set_fatal_handler (ignore_warnings, NULL);
+ 
+  wrapper_protocol.dispatch (bytes, fixture->client);
+  g_byte_array_unref (bytes);
+
+  g_assert_cmpint
+    (g_io_channel_read_chars (fixture->read_channel, buf, 1, NULL, NULL), ==,
+     G_IO_STATUS_EOF);
+}
+
+static void
 test_client_dispatch_multiple (dataserver_protocol_fixture *fixture,
 			       gconstpointer user_data)
 {
@@ -595,6 +639,12 @@ main (int argc, char *argv[])
   g_test_add
     ("/client/dispatch/one/end-changeset", dataserver_protocol_fixture, NULL,
      dataserver_protocol_fixture_set_up, test_client_dispatch_one_end_changeset,
+     dataserver_protocol_fixture_tear_down);
+
+  g_test_add
+    ("/client/dispatch/one/end-changeset/failure", dataserver_protocol_fixture,
+     NULL, dataserver_protocol_fixture_set_up,
+     test_client_dispatch_one_end_changeset_failure,
      dataserver_protocol_fixture_tear_down);
 
   g_test_add ("/client/dispatch/multiple", dataserver_protocol_fixture, NULL,

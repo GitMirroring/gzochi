@@ -105,6 +105,10 @@ const char *gzochid_client_socket_get_connection_description
 void gzochid_client_socket_write
 (gzochid_client_socket *, const unsigned char *, size_t);
 
+/* Close the underlying channel associated with the specified client socket. */
+
+void gzochid_client_socket_close (gzochid_client_socket *);
+
 /* Private client socket API, visible for testing only. */
 
 /* Returns the client protocol associated with the specified client socket. */
