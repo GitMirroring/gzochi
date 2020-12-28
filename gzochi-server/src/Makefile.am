@@ -48,9 +48,9 @@ noinst_HEADERS = app-session.h app-store.h app-task.h app.h \
 	channelclient-protocol.h channelclient.h channelserver-protocol.h \
 	channelserver.h config.h data-protocol.h data.h dataclient-protocol.h \
 	dataclient.h dataserver-protocol.h dataserver.h debug.h descriptor.h \
-	durable-task.h event-app.h event-meta.h event.h fmemopen.h game.h \
-	game-protocol.h guile.h gzochid.h httpd-app.h httpd-meta.h httpd.h \
-	io.h itree.h lock.h log.h lrucache.h meta-protocol.h \
+	durable-task.h event-app.h event-meta.h event.h filelog.h fmemopen.h \
+	game.h game-protocol.h guile.h gzochid.h httpd-app.h httpd-meta.h \
+	httpd.h io.h itree.h lock.h log.h lrucache.h meta-protocol.h \
 	metaclient-protocol.h metaclient.h metaserver-protocol.h \
 	nodemap-mem.h nodemap.h oids-dataclient.h oids-storage.h oids.h \
 	protocol-common.h protocol.h queue.h reloc.h resolver.h schedule.h \
@@ -73,12 +73,12 @@ libgzochid_la_CFLAGS = @CFLAGS@ -DG_LOG_DOMAIN=\"gzochid\" \
 libgzochid_la_SOURCES = app-session.c app-store.c app-task.c app.c \
 	auth.c callback.c channel.c channelclient-protocol.c channelclient.c \
 	config.c data-protocol.c data.c dataclient-protocol.c dataclient.c \
-	debug.c descriptor.c durable-task.c event-app.c event.c fmemopen.c \
-	game.c game-protocol.c guile.c httpd-app.c httpd.c io.c itree.c log.c \
-	lrucache.c metaclient-protocol.c metaclient.c oids-dataclient.c \
-	oids-storage.c oids.c protocol-common.c queue.c reloc.c resolver.c \
-	schedule.c scheme.c scheme-task.c seqhash.c session.c \
-	sessionclient-protocol.c sessionclient.c socket.c stats.c \
+	debug.c descriptor.c durable-task.c event-app.c event.c filelog.c \
+	fmemopen.c game.c game-protocol.c guile.c httpd-app.c httpd.c io.c \
+	itree.c log.c lrucache.c metaclient-protocol.c metaclient.c \
+	oids-dataclient.c oids-storage.c oids.c protocol-common.c queue.c \
+	reloc.c resolver.c schedule.c scheme.c scheme-task.c seqhash.c \
+	session.c sessionclient-protocol.c sessionclient.c socket.c stats.c \
 	storage-dataclient.c storage-mem.c storage.c storageengine.c task.c \
 	taskclient-protocol.c taskclient.c threads.c tx.c txlog.c util.c
 

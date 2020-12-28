@@ -1,7 +1,7 @@
 <!-- DTD for game.xml, the gzochi game application descriptor -->
 <!DOCTYPE GAME [
 
-<!ELEMENT game (description, load-paths, auth?, initialized, logged-in, ready?, property*)>
+<!ELEMENT game (description, load-paths, auth?, logging?, initialized, logged-in, ready?, property*)>
 <!ATTLIST game name CDATA #REQUIRED>
 
 <!ELEMENT description (#PCDATA)>
@@ -12,6 +12,10 @@
 
 <!ELEMENT auth (property*)>
 <!ATTLIST auth type CDATA #REQUIRED>
+
+<!ELEMENT logging EMPTY>
+<!ATTLIST logging threshold (EMERG|ALERT|CRIT|ERR|WARNING|NOTICE|INFO|DEBUG) "NOTICE">
+<!ATTLIST logging file CDATA>
 
 <!ELEMENT initialized (callback)>
 

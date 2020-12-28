@@ -961,6 +961,19 @@ A log message.
 A transactional log message.
 @end example
 
+Per-application log configuration can be specified via the
+@code{logging} element in the application descriptor, which allows
+an application developer to specify an optional log priority
+threshold for messages from that application, as well as an optional
+path to a file for log messages specific to the application. The
+default log priority threshold corresponds to messages written at
+the @code{info} level. If a log file is not specified, application
+messages are written to the container's default log stream.
+
+@example
+  <logging threshold="WARNING" file="/path/to/my_app.log" />
+@end example
+
 @xref{gzochi log}, for more information.
 
 @node Communication protocol

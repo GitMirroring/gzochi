@@ -2,7 +2,7 @@
 #
 # Makefile.am: Automake input file.
 #
-# Copyright (C) 2018 Julian Graham
+# Copyright (C) 2020 Julian Graham
 #
 # This is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -39,6 +39,7 @@ test_programs = \
 	test-descriptor \
 	test-durable-task \
 	test-event \
+	test-filelog \
 	test-game-protocol \
 	test-httpd \
 	test-itree \
@@ -265,6 +266,11 @@ test_event_SOURCES = test-event.c
 test_event_LDADD = $(top_builddir)/src/libgzochid_la-event.o \
 	$(top_builddir)/src/libgzochid_la-tx.o \
 	@GZOCHI_COMMON_LIBS@ @GLIB_LIBS@ @GOBJECT_LIBS@
+
+test_filelog_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
+test_filelog_SOURCES = test-filelog.c
+test_filelog_LDADD = $(top_builddir)/src/libgzochid_la-filelog.o \
+	@GLIB_LIBS@
 
 test_game_protocol_CFLAGS = -I$(top_srcdir)/src @GLIB_CFLAGS@
 test_game_protocol_SOURCES = test-game-protocol.c
@@ -499,7 +505,9 @@ test_taskclient_CFLAGS = -I$(top_srcdir)/src \
 test_taskclient_SOURCES = test-taskclient.c mock-app.c mock-auth.c mock-data.c
 test_taskclient_LDADD = $(top_builddir)/src/libgzochid_la-taskclient.o \
 	$(top_builddir)/src/libgzochid_la-app-task.o \
+	$(top_builddir)/src/libgzochid_la-callback.o \
 	$(top_builddir)/src/libgzochid_la-config.o \
+	$(top_builddir)/src/libgzochid_la-descriptor.o \
 	$(top_builddir)/src/libgzochid_la-durable-task.o \
 	$(top_builddir)/src/libgzochid_la-event.o \
 	$(top_builddir)/src/libgzochid_la-event-app.o \

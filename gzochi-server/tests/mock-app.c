@@ -184,6 +184,13 @@ gzochid_application_context_get_name (GzochidApplicationContext *app_context)
   return get_optional_property (app_context, "name");
 }
 
+const char *
+gzochid_application_context_get_log_domain
+(GzochidApplicationContext *app_context)
+{
+  return get_optional_property (app_context, "log_domain");
+}
+
 GzochidMetaClient *
 gzochid_application_context_get_metaclient
 (GzochidApplicationContext *app_context)
