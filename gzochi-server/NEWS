@@ -1,9 +1,71 @@
 gzochid NEWS -- history of user-visible changes
-Copyright (C) 2018 Julian Graham
+Copyright (C) 2020 Julian Graham
 See the end of copying conditions.
 
 Send comments, questions, and bug reports to gzochi-devel@nongnu.org
 
+Changes in 0.13 (since 0.12):
+
+* Bug fixes
+
+** application nodes who submit uncommitable transactions should be disconnected
+** Memory corruption in meta server on disconnect
+** dataclient storage engine should release all locks on disconnect
+** (gzochi client) does not quite work on OS X
+
+* Incompatible changes
+
+** Transactional storage interfaces return `unsigned char *'
+
+As a side-effect of some of the changes described below, the `transaction_get'
+and `transaction_get_for_update' functions of the storage engine interface
+now return `unsigned char *' instead of `char *'; and the `transaction_put'
+function now accepts `unsigned char *' instead of `char *' as the value to
+store. This change should only affect implementors of the storage engine SPI;
+depending on your compiler you may need to add some casts.
+
+* Notable changes
+
+** Support for Guile 3.0.x
+
+The gzochid container can now be built using GNU Guile 3.0.x as its Scheme
+platform, bringing considerable performance benefits to hosted game
+applications. Released earlier this year, Guile 3.0.x features Just-In-Time
+(JIT) generation of native code from Scheme programs, among other
+optimizations relevant to authors of gzochid game applications. See the release
+notes for Guile 3.0.0 for more information:
+https://www.gnu.org/software/guile/news/gnu-guile-300-released.html.
+
+Support for the Guile 2.2.x and 2.0.x series of releases (which are parallel-
+installable with the 3.0.x series) is preserved, including support for reading
+persisted game state from gzochid instances running different major versions of
+Guile. (The in-memory representation of records changed between Guile 2.2.x and
+3.0.x.)
+
+** Support for MacOS / Clang
+
+gzochid and gzochi-metad can now be built with Clang and run on recent versions
+of MacOS.
+
+** Enhanced support for containerized gzochid and gzochi-metad
+
+Both gzochid and gzochi-metad now handle SIGTERM correctly, such that they will
+attempt a clean shutdown of all services on receipt of a termination signal. In
+turn, this change makes it easier to shut down and restart server processes
+running inside Docker container instances. (Docker uses SIGTERM to gracefully
+stop the root process in a container.)
+
+See the Dockerfile.alpine image descriptor in the `contrib' folder in the root
+of the distribution for an example of running a containerized gzochid.
+
+** Per-application logging configuration
+
+The logging behavior of the gzochid container can now be customized on a
+per-application basis, such that different applications can have different log
+message priority thresholds and even write messages to separate log file. See
+"Transactional logging" in the gzochid manual for more information.
+
+
 Changes in 0.12 (since 0.11.1):
 
 * Bug fixes

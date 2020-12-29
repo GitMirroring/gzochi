@@ -1,9 +1,20 @@
 (gzochi client) NEWS -- history of user-visible changes
-Copyright (C) 2017 Julian Graham
+Copyright (C) 2020 Julian Graham
 See the end of copying conditions.
 
 Send comments, questions, and bug reports to gzochi-devel@nongnu.org
 
+Changes in 0.13 (since 0.11.1):
+
+* Notable changes
+
+** Guile 3.0 compatibility
+
+`(gzochi client)' and `(gzochi main-loop)' are now compatible with the new
+stable release of GNU Guile. The previous stable series (2.2.x and 2.0.x)
+continue to be supported as well.
+
+
 Changes in 0.11.1 (since 0.11):
 
 * Bug fixes
